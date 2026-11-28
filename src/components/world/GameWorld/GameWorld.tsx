@@ -21,6 +21,9 @@ import { AudioDirector } from '../AudioDirector';
 import { useSoundscape } from './systems/useSoundscape';
 import { useDriving } from './systems/useDriving';
 import { useTraffic } from './systems/useTraffic';
+import { useFishing } from './systems/useFishing';
+import { FishingLayer } from '../FishingLayer';
+import { FishingHud } from './hud/FishingHud';
 import { TrafficLayer } from '../TrafficLayer';
 import { DrivableCar } from '../DrivableCar';
 import { CarLot } from '../CarLot';
@@ -243,8 +246,9 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
   // ------------------------------------------------------------ clicks and arrival
   /** Clicks, keys and steering are ignored while true (cutscene, dialogue, training, riding, painting, chase). */
   const drive = useDriving(ctx, w);
+  const fishing = useFishing(ctx, w);
   const traffic = useTraffic(ctx, w, drive, shop.toPutka, training.busy || transit.riding || !!stash.chase || !!graffiti.painting || !!escapeMash.mash);
-  const inputLocked = !!porssi || cutscene || !!dialogue || fading || training.busy || transit.riding || !!graffiti.painting || !!stash.chase || !!talk.gang || !!building.job || !!escapeMash.mash || drive.driving;
+  const inputLocked = !!porssi || cutscene || !!dialogue || fading || training.busy || transit.riding || !!graffiti.painting || !!stash.chase || !!talk.gang || !!building.job || !!escapeMash.mash || drive.driving || !!fishing.session;
   /** Close all open panels when the player walks off. */
   const closePanels = () => {
     transit.setAtBusStop(null);
@@ -287,7 +291,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       openPorssi: setPorssi,
       drop: drops.drop,
       openDrop: drops.openDrop,
-      extraSpots: traffic.stealSpots.length ? [...drive.spots, ...traffic.stealSpots] : drive.spots,
+      extraSpots: [...drive.spots, ...traffic.stealSpots, ...fishing.spotsList],
       plotsOwned: building.owned,
     },
     {
@@ -527,6 +531,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
                 onSpeed={drive.onSpeed}
               />
             )}
+            <FishingLayer session={fishing.session} spots={fishing.spots} playerRef={positionRef} waterY={(p) => w.groundHeight(p)} />
             {traffic.lanes.length > 0 && (
               <TrafficLayer
                 key={traffic.roster}
@@ -616,6 +621,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           onSteerStart={onSteerStart}
           onSteerEnd={onSteerEnd}
           onLockChange={setPointerLocked}
+          activity={fishing.session ? { face: fishing.session.spot.water, pose: 'fish' } : null}
         />
       </Canvas>
       {pointerLocked && !cutscene && <div className="crosshair" aria-hidden />}
@@ -640,6 +646,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       )}
       {!cutscene && nearSpot && !inputLocked && <div className="use-prompt"><kbd>E</kbd> Käytä</div>}
 
+      {fishing.session && <FishingHud session={fishing.session} level={fishing.level} onStop={fishing.stop} onStrike={fishing.strike} />}
       {drive.driving && (
         <div className="speedo">
           <b>{kmh(drive.speed)}</b> km/h

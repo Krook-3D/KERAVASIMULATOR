@@ -102,7 +102,7 @@ export function InventoryPanel({ player }: { player: Player }) {
           )}
           {def.effects && (
             <button type="button" className="btn btn--small" onClick={() => dispatch({ type: 'eatItem', itemId: def.id })}>
-              Syö (+{def.effects.energy ?? 0} ⚡)
+              {def.effects.radiation ? `Syö silti (−${-(def.effects.health ?? 0)} ❤️, +${def.effects.radiation} ☢️)` : `Syö (+${def.effects.energy ?? 0} ⚡)`}
             </button>
           )}
           {def.hands === 2 && (

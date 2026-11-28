@@ -1090,3 +1090,16 @@ button.inv-slot:disabled { cursor: default; }
   font-size: 11px;
   opacity: 0.7;
 }
+
+/* radiation chip: green, pulsing when you are ill */
+.hud__chip--rad { color: #9dff6a; border-color: rgba(120, 255, 80, 0.45); }
+.hud__chip--rad.is-sick { animation: rad-pulse 1.2s ease-in-out infinite; }
+@keyframes rad-pulse { 50% { box-shadow: 0 0 14px rgba(120, 255, 80, 0.7); } }
+
+/* fishing overlay */
+.fishing { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); min-width: 280px; padding: 12px 18px; border-radius: 12px; background: rgba(12, 22, 30, 0.86); color: #eaf4ff; text-align: center; pointer-events: auto; z-index: 20; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.fishing__title { font-weight: 700; margin-bottom: 4px; }
+.fishing__state { font-size: 1.15rem; margin: 6px 0; }
+.fishing__state.is-bite { color: #ffd23f; font-size: 1.5rem; font-weight: 800; animation: rad-pulse 0.4s ease-in-out infinite; }
+.fishing__hint { opacity: 0.75; font-size: 0.85rem; }
+.fishing button { margin-top: 8px; }

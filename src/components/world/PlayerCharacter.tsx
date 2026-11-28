@@ -53,11 +53,13 @@ interface PlayerCharacterProps {
   onSteerStart?: () => void;
   /** Keyboard steering ended at this point. */
   onSteerEnd?: (point: WorldXZ) => void;
+  /** Standing still doing something (fishing): face this point and hold the pose. */
+  activity?: { face: WorldXZ; pose: 'fish' } | null;
 }
 
 
 /** The player: skinned humanoid with click-to-move, wall sliding and procedural run/idle animation. */
-export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd }: PlayerCharacterProps) {
+export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity }: PlayerCharacterProps) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
@@ -216,6 +218,12 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         if (visible) sfx('land');
       }
     }
+    if (activity && !moving) {
+      const want = Math.atan2(activity.face[0] - pos.x, activity.face[1] - pos.z);
+      let diff = want - g.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      g.rotation.y += diff * Math.min(1, dt * 6);
+    }
     const ground = groundHeight([pos.x, pos.z]);
     pos.y = THREE.MathUtils.lerp(pos.y, ground, Math.min(1, dt * 14));
     const lift = a.on ? a.y : 0;
@@ -238,6 +246,13 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       poseLocomotion(bn, walkPhase.current, a.on || rolling ? 0 : run.current, performance.now() / 1000);
       if (rolling) poseRoll(bn, Math.min(1, Math.sin(Math.PI * k) * 2.2));
       else if (a.on) poseJump(bn, Math.min(1, a.y / 0.35));
+      else if (activity?.pose === 'fish') {
+        // both hands on the rod, out in front
+        bn.upperArmR.rotation.set(-0.75, 0.25, -0.05);
+        bn.forearmR.rotation.x = -0.7;
+        bn.upperArmL.rotation.set(-0.6, -0.35, 0.05);
+        bn.forearmL.rotation.x = -0.9;
+      }
     }
   });
 

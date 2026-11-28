@@ -1,5 +1,6 @@
 import type { Player } from '../types/game';
 import { levelFromXp, levelProgress } from '../game/xp/xp';
+import { RAD_SICK, radiationLabel } from '../game/fishing/fish';
 import type { GraphicsQuality } from '../services/settings';
 import { toggleMute, useAudioSettings } from '../audio';
 import { AURA_COLORS, AURA_NAMES, auraTier } from '../game/shop/shop';
@@ -31,6 +32,11 @@ export function Hud({ player, graphics, onToggleGraphics, onMenu }: HudProps) {
         <div className="hud__chip">💰 {Number.isInteger(player.money) ? player.money : player.money.toFixed(2).replace('.', ',')} €</div>
         <KarmaChip karma={player.karma ?? 0} />
         <div className="hud__chip">⚡ {player.energy}</div>
+        {(player.radiation ?? 0) > 0 && (
+          <div className={`hud__chip hud__chip--rad${(player.radiation ?? 0) >= RAD_SICK ? ' is-sick' : ''}`} title={`Säteily: ${radiationLabel(player.radiation ?? 0)}`}>
+            ☢️ {player.radiation}
+          </div>
+        )}
       </div>
       <div className="hud__right">
         <SoundChip />

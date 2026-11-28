@@ -410,3 +410,10 @@ Kaikki äänet syntetisoidaan Web Audio API:lla (oskillaattorit, suodatettu kohi
 - Pelissä: `systems/useDriving.ts` (Keravan Autotori Motonetin pihalla, kyytiin E, pois E, kolarit), `components/world/DrivableCar.tsx` (ajo useFramessa, kamera kääntyy auton taakse, moottorin ääni `setEngine`), `CarLot.tsx` ja nopeusmittari `.speedo`.
 - Liikenne ja poliisi: `game/vehicle/traffic.ts` (puhtaat säännöt: kaistat tieverkosta `buildLanes`, `stepTraffic`, `clearDistance`, `stopChance`, `chaseTick`, vakiot `POLICE_SIGHT`, `ESCAPE_DIST` jne., testit `traffic.test.ts`). `components/world/TrafficLayer.tsx` liikuttaa ja piirtää autot; perässä olevat partiot ajavat `stepCar`-fysiikalla sinua kohti. `systems/useTraffic.ts` hoitaa varastamisen (🔑-spotti seisovan auton vieressä), pysäytykset (partio näkyvissä, rulla 4 s välein, 45 s cooldown), takaa-ajon (karistat 130 m / 8 s) ja kiinnijäämisen (mash, epäonnistuminen → putka syy `traffic`). Varastettu auto on `useDriving`in `ride: 'stolen'` eikä tallennu. Debug: `__keravaTraffic.cars() / hold() / stop() / chase() / mode()`.
 
+## Kalastus ja säteily
+
+- Säännöt: `src/game/fishing/fish.ts` (kalalista `FISH`, `rollCatch`, `escapeChance`, `biteWait`/`biteWindow`, vavat `RODS`, kalapaikat `placeFishingSpots` joen varrelle, säteily `radiationTick`). Testit `fish.test.ts`.
+- Kalat ovat tavaroita (`data/items.ts` luo ne `FISH`-listasta, `RIVER_CATCH` pitää ne pois lootista ja pudotuksista). `ItemDef.effects.radiation` ja `Player.radiation` (0–100); `eatItem` ja `adjustStats { radiation }`.
+- Pelissä: `systems/useFishing.ts` (spotit, heitto → odotus → nykäisy → isku, säteilyn tikitys 6 s välein), `FishingLayer.tsx` (vapa, siima, koho, tehtaan putki), `hud/FishingHud.tsx`. Pelaajan asento ja suunta: `PlayerCharacter`in `activity`-prop.
+- Debug: `__keravaFishing.spots() / phase() / biteNow()`.
+

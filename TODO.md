@@ -121,6 +121,8 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 - [x] Äänet: kaikki tehosteet syntetisoidaan selaimessa (src/audio), ympäristöäänet vuorokauden ja paikan mukaan, askeleet, juna, äänenvoimakkuus valikossa, M mykistää
 - [x] Ajettavat autot: Keravan Autotori Motonetin pihalla (3 mallia), ajo W/S/A/D, käsijarru, kolarit, auto jää parkkiin ja tallentuu
 - [x] Rata kulkee siltojen ali avoimena, juna seuraa radan korkeutta
+- [x] Kalastus Keravanjoella: ~26 kalapaikkaa rannalla, onki- ja heittovapa Motonetista, 11 kalaa (salakasta Kuningashaukeen), 6 koomista mutanttikalaa ja roskat. Koho painuu → Space iskee. Vanhan tehtaan putki on täynnä mutantteja. Mutantin syöminen vie HP:ta ja nostaa säteilyä (☢️ HUDissa, laskee itsestään, yli 50 vie HP:ta)
+- [x] Taidot tasolle 99 asti
 - [x] Hyppy (Space) ja kierintä (Shift): `stepJump`/`rollSpin` (game/world/movement.ts), asennot `poseJump`/`poseRoll`, äänet jump/land/roll. Debug: `window.__keravaSlow = 0.01` hidastaa pelaajan animaatiota
 - [x] NPC-liikenne kaduilla (16 autoa, 3 poliisipartiota), autovarkaus seisovasta autosta, poliisin pysäytykset (todennäköisyys kasvaa huumeista ja varastetusta autosta), takaa-ajot ja pidätys
 - [ ] Autot: tankkaus, pysäköintisakot, liikennevalot
