@@ -417,3 +417,9 @@ Kaikki äänet syntetisoidaan Web Audio API:lla (oskillaattorit, suodatettu kohi
 - Pelissä: `systems/useFishing.ts` (spotit, heitto → odotus → nykäisy → isku, säteilyn tikitys 6 s välein), `FishingLayer.tsx` (vapa, siima, koho, tehtaan putki), `hud/FishingHud.tsx`. Pelaajan asento ja suunta: `PlayerCharacter`in `activity`-prop.
 - Debug: `__keravaFishing.spots() / phase() / biteNow()`.
 
+## Ahjon ajoitussparrit
+
+- Säännöt: `game/gym/drills.ts` (`TIMED_DRILLS`, `ROUND`, `promptWindow`, `arrowOf`, `roundResult`). Säkkitreeni on yhä 6 s ajastin.
+- `systems/useTraining.ts` ajaa erän: nuoli → ikkuna → `answer(ok)` → tauko `ROUND.gap` → seuraava; lopuksi `finishRound`. `FightActive` kantaa `prompt`, `last`, `hits`, `done`, `total`.
+- Animaatio: `Bout` (`interiors/FightGymInterior.tsx`) liikuttaa molempia ottelijoita samassa useFramessa `last`-tapahtuman mukaan. HUD: `hud/BoutHud.tsx`.
+

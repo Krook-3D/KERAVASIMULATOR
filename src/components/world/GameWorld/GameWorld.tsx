@@ -24,6 +24,7 @@ import { useTraffic } from './systems/useTraffic';
 import { useFishing } from './systems/useFishing';
 import { FishingLayer } from '../FishingLayer';
 import { FishingHud } from './hud/FishingHud';
+import { BoutHud } from './hud/BoutHud';
 import { TrafficLayer } from '../TrafficLayer';
 import { DrivableCar } from '../DrivableCar';
 import { CarLot } from '../CarLot';
@@ -646,6 +647,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       )}
       {!cutscene && nearSpot && !inputLocked && <div className="use-prompt"><kbd>E</kbd> Käytä</div>}
 
+      {training.fightActive?.total ? <BoutHud f={training.fightActive} /> : null}
       {fishing.session && <FishingHud session={fishing.session} level={fishing.level} onStop={fishing.stop} onStrike={fishing.strike} />}
       {drive.driving && (
         <div className="speedo">

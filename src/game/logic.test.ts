@@ -653,3 +653,24 @@ describe('levels up to 99', () => {
     expect(xpForLevel(99) - xpForLevel(98)).toBeGreaterThan(xpForLevel(51) - xpForLevel(50));
   });
 });
+
+describe('timed sparring rounds', () => {
+  it('more arrows in time give more XP; losing most wrestling exchanges pins you', async () => {
+    const { DRILLS, roundResult, promptWindow, arrowOf } = await import('./gym/drills');
+    const all = roundResult(DRILLS.wrestle, 10, 6, 6, 0.5);
+    const half = roundResult(DRILLS.wrestle, 10, 3, 6, 0.5);
+    const none = roundResult(DRILLS.wrestle, 10, 0, 6, 0.5);
+    expect(all.xp).toBeGreaterThan(half.xp);
+    expect(half.xp).toBeGreaterThan(none.xp);
+    expect(all.pinned || half.pinned).toBe(false);
+    expect(none.pinned).toBe(true);
+    expect(none.xp).toBeLessThan(all.xp * 0.3);
+    expect(roundResult(DRILLS.spar, 10, 6, 6, 0.5).hurt).toBe(0);
+    expect(roundResult(DRILLS.spar, 10, 0, 6, 0.5).hurt).toBeGreaterThan(roundResult(DRILLS.spar, 10, 4, 6, 0.5).hurt);
+    expect(promptWindow(60)).toBeGreaterThan(promptWindow(1));
+    expect(arrowOf('ArrowLeft')).toBe('left');
+    expect(arrowOf('w')).toBe('up');
+    expect(arrowOf('x')).toBeNull();
+  });
+});
+
