@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { biteWindow, escapeChance, FISH, FISH_BY_ID, placeFishingSpots, radiationTick, rollCatch, RAD_SICK } from './fish';
-import { gameReducer } from '../store/gameReducer';
+import { gameReducer, type GameState } from '../store/gameReducer';
 import { createPlayer } from '../player/createPlayer';
 import { ITEMS } from '../../data/items';
 
@@ -38,7 +38,7 @@ describe('fishing', () => {
   });
 
   it('eating a mutant: −HP, +radiation, which fades and makes you ill above 50', () => {
-    let st = { player: { ...createPlayer('T', '#fff'), inventory: [{ itemId: 'ismo', quantity: 2 }] } };
+    let st: GameState = { player: { ...createPlayer('T', '#fff'), inventory: [{ itemId: 'ismo', quantity: 2 }] } };
     st = gameReducer(st, { type: 'eatItem', itemId: 'ismo' });
     expect(st.player!.health).toBe(75);
     expect(st.player!.radiation).toBe(40);
