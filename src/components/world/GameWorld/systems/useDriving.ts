@@ -13,7 +13,12 @@ const fmt = (n: number) => n.toLocaleString('fi-FI');
  */
 export function useDriving(ctx: GameCtx, w: WorldSetup) {
   const { player, dispatch, scene, positionRef, say, close, setToast, setPlayerVisible, setRoute } = ctx;
-  const [driving, setDriving] = useState(false);
+  /** Which car you are in: your own, a stolen one, or none. */
+  const [ride, setRide] = useState<'own' | 'stolen' | null>(null);
+  const driving = ride !== null;
+  /** A car you took off the street (not saved: it is gone after a reload or an arrest). */
+  const [stolen, setStolen] = useState<{ model: CarModelId; color: string } | null>(null);
+  const stolenRef = useRef<CarState>({ x: 0, z: 0, yaw: 0, speed: 0, steer: 0 });
   const [speed, setSpeed] = useState(0);
   const car = player?.car;
   const carRef = useRef<CarState>({ x: car?.x ?? 0, z: car?.z ?? 0, yaw: car?.yaw ?? 0, speed: 0, steer: 0 });
@@ -69,22 +74,25 @@ export function useDriving(ctx: GameCtx, w: WorldSetup) {
     say('🚗 Keravan Autotori', 'Käytettyjä autoja, rehellisiä hintoja. "Kaikki katsastettu", myyjä sanoo, eikä katso silmiin. Ajokortti oletetaan.', [...options, bye]);
   };
 
-  const enter = () => {
-    if (!player?.car || driving) return;
+  const enter = (kind: 'own' | 'stolen' = 'own') => {
+    if (driving || (kind === 'own' ? !player?.car : !stolen)) return;
+    const ref = kind === 'own' ? carRef : stolenRef;
     const p = positionRef.current;
-    if (Math.hypot(p.x - carRef.current.x, p.z - carRef.current.z) > 6) return setToast('Mene lähemmäs autoa.');
+    if (Math.hypot(p.x - ref.current.x, p.z - ref.current.z) > 6) return setToast('Mene lähemmäs autoa.');
     close();
     setRoute([]);
     sfx('carDoor');
     sfx('ignition', { delay: 0.3 });
     setPlayerVisible(false);
-    setDriving(true);
+    setRide(kind);
     setToast(`🚗 W/S kaasu ja jarru · A/D ohjaus · välilyönti käsijarru · E nousee autosta`);
   };
 
+  const activeRef = ride === 'stolen' ? stolenRef : carRef;
   const exit = () => {
     if (!driving) return;
-    const s = carRef.current;
+    const ref = ride === 'stolen' ? stolenRef : carRef;
+    const s = ref.current;
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
     // the driver's door is on the left; try there, then the right, then behind
     const tries: WorldXZ[] = [[s.x + fz * 1.8, s.z - fx * 1.8], [s.x - fz * 1.8, s.z + fx * 1.8], [s.x - fx * 3.2, s.z - fz * 3.2], [s.x + fx * 3.2, s.z + fz * 3.2]];
@@ -92,11 +100,11 @@ export function useDriving(ctx: GameCtx, w: WorldSetup) {
     const p = positionRef.current;
     p.x = out[0];
     p.z = out[1];
-    carRef.current = { ...s, speed: 0, steer: 0 };
-    dispatch({ type: 'parkCar', x: s.x, z: s.z, yaw: s.yaw });
+    ref.current = { ...s, speed: 0, steer: 0 };
+    if (ride === 'own') dispatch({ type: 'parkCar', x: s.x, z: s.z, yaw: s.yaw });
     dispatch({ type: 'movePlayer', position: worldToLngLat(out) });
     sfx('carDoor');
-    setDriving(false);
+    setRide(null);
     setSpeed(0);
     setPlayerVisible(true);
   };
@@ -135,7 +143,30 @@ export function useDriving(ctx: GameCtx, w: WorldSetup) {
 
   const spots: Spot[] = [];
   if (scene === 'world' && lot) spots.push({ at: lot.sign, label: '🚗 Keravan Autotori', info: 'Käytettyjen autojen myynti Motonetin pihalla.', use: lotMenu });
-  if (scene === 'world' && car && !driving) spots.push({ at: [carRef.current.x, carRef.current.z], label: `🚗 ${CAR_MODELS[car.model].name}`, info: 'Oma auto. Käytä noustaksesi kyytiin.', use: enter });
+  if (scene === 'world' && car && ride !== 'own') spots.push({ at: [carRef.current.x, carRef.current.z], label: `🚗 ${CAR_MODELS[car.model].name}`, info: 'Oma auto. Käytä noustaksesi kyytiin.', use: () => enter('own') });
+  if (scene === 'world' && stolen && ride !== 'stolen') spots.push({ at: [stolenRef.current.x, stolenRef.current.z], label: '🚗 Varastettu auto', info: 'Tämä ei ole sinun. Poliisi etsii tällaista.', use: () => enter('stolen') });
 
-  return { driving, speed, carRef, blocked, lot, spots, enter, exit, onSpeed, onCrash };
+  /** You took a car off the street: you are now at its wheel. */
+  const startStolen = (s: CarState, model: CarModelId, color: string) => {
+    if (driving) return;
+    stolenRef.current = { ...s, speed: 0, steer: 0 };
+    setStolen({ model, color });
+    close();
+    setRoute([]);
+    sfx('carDoor');
+    sfx('ignition', { delay: 0.4 });
+    setPlayerVisible(false);
+    setRide('stolen');
+  };
+  /** The stolen car is gone (arrest): step out of it if you are in it. */
+  const loseStolen = () => {
+    if (ride === 'stolen') {
+      setRide(null);
+      setSpeed(0);
+      setPlayerVisible(true);
+    }
+    setStolen(null);
+  };
+
+  return { driving, ride, stolen, speed, carRef, stolenRef, activeRef, blocked, lot, spots, enter, exit, onSpeed, onCrash, startStolen, loseStolen };
 }

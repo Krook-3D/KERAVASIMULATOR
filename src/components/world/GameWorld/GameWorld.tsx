@@ -20,6 +20,8 @@ import { Atmosphere } from '../Atmosphere';
 import { AudioDirector } from '../AudioDirector';
 import { useSoundscape } from './systems/useSoundscape';
 import { useDriving } from './systems/useDriving';
+import { useTraffic } from './systems/useTraffic';
+import { TrafficLayer } from '../TrafficLayer';
 import { DrivableCar } from '../DrivableCar';
 import { CarLot } from '../CarLot';
 import { CAR_MODELS, kmh } from '../../../game/vehicle/cars';
@@ -241,6 +243,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
   // ------------------------------------------------------------ clicks and arrival
   /** Clicks, keys and steering are ignored while true (cutscene, dialogue, training, riding, painting, chase). */
   const drive = useDriving(ctx, w);
+  const traffic = useTraffic(ctx, w, drive, shop.toPutka, training.busy || transit.riding || !!stash.chase || !!graffiti.painting || !!escapeMash.mash);
   const inputLocked = !!porssi || cutscene || !!dialogue || fading || training.busy || transit.riding || !!graffiti.painting || !!stash.chase || !!talk.gang || !!building.job || !!escapeMash.mash || drive.driving;
   /** Close all open panels when the player walks off. */
   const closePanels = () => {
@@ -284,7 +287,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       openPorssi: setPorssi,
       drop: drops.drop,
       openDrop: drops.openDrop,
-      extraSpots: drive.spots,
+      extraSpots: traffic.stealSpots.length ? [...drive.spots, ...traffic.stealSpots] : drive.spots,
       plotsOwned: building.owned,
     },
     {
@@ -463,6 +466,10 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
   markersRef.current = () => {
     const out: MinimapMarker[] = [{ x: MARKET.at.x, z: MARKET.at.z, kind: 'porssi' }];
     if (drops.drop) out.push({ x: drops.drop.x, z: drops.drop.z, kind: 'drop' });
+    const p = positionRef.current;
+    for (const c of traffic.carsRef.current)
+      if (c.police && (traffic.police.current.pursuers.has(c.id) || Math.hypot(c.x - p.x, c.z - p.z) < 250)) out.push({ x: c.x, z: c.z, kind: 'police' });
+    if (state.player?.car && drive.ride !== 'own') out.push({ x: drive.carRef.current.x, z: drive.carRef.current.z, kind: 'car' });
     if (online.status === 'online') for (const r of online.live.current.values()) if (r.scene === 'world') out.push({ x: r.rx, z: r.rz, kind: 'player' });
     return out;
   };
@@ -496,13 +503,39 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
                 color={state.player.car.color}
                 model={CAR_MODELS[state.player.car.model]}
                 stateRef={drive.carRef}
-                driving={drive.driving}
+                driving={drive.ride === 'own'}
                 controlRef={controlRef}
                 positionRef={positionRef}
                 groundHeight={(x, z) => w.groundHeight([x, z])}
-                blocked={drive.blocked}
+                blocked={traffic.blockedWithTraffic}
                 onCrash={drive.onCrash}
                 onSpeed={drive.onSpeed}
+              />
+            )}
+            {drive.stolen && (
+              <DrivableCar
+                key={`stolen${drive.stolen.model}${drive.stolen.color}`}
+                color={drive.stolen.color}
+                model={CAR_MODELS[drive.stolen.model]}
+                stateRef={drive.stolenRef}
+                driving={drive.ride === 'stolen'}
+                controlRef={controlRef}
+                positionRef={positionRef}
+                groundHeight={(x, z) => w.groundHeight([x, z])}
+                blocked={traffic.blockedWithTraffic}
+                onCrash={drive.onCrash}
+                onSpeed={drive.onSpeed}
+              />
+            )}
+            {traffic.lanes.length > 0 && (
+              <TrafficLayer
+                key={traffic.roster}
+                lanes={traffic.lanes}
+                carsRef={traffic.carsRef}
+                police={traffic.police}
+                playerRef={positionRef}
+                groundHeight={(x, z) => w.groundHeight([x, z])}
+                blocked={drive.blocked}
               />
             )}
             {drops.drop && <PackageDropModel drop={drops.drop} clockRef={clockRef} onClick={() => onGroundClick([drops.drop!.x, drops.drop!.z])} />}

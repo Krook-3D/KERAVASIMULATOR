@@ -9,7 +9,7 @@ import type { DialogueOptionView } from '../../quest/DialogueBox';
 import type { GameCtx } from '../gameWorld.types';
 import type { PickedProduct } from '../../shop/ShelfProducts';
 
-export type PutkaReason = 'theft' | 'graffiti' | 'stash';
+export type PutkaReason = 'theft' | 'graffiti' | 'stash' | 'traffic';
 
 /**
  * Shops (basket, till, shoplifting with guards) and the police station
@@ -69,7 +69,7 @@ export function useShop(ctx: GameCtx) {
     setPutkaUntil(clockRef.current + sentence + 0.5);
     setPutkaLeft(sentence);
     teleport('police', POLICE_CELL_SPAWN);
-    const what = reason === 'theft' ? 'Varastetut tavarat takavarikoitiin' : reason === 'stash' ? 'Kätkö takavarikoitiin' : 'Töhrimisestä tuli merkintä';
+    const what = reason === 'theft' ? 'Varastetut tavarat takavarikoitiin' : reason === 'stash' ? 'Kätkö takavarikoitiin' : reason === 'traffic' ? 'Auto ja kamat takavarikoitiin' : 'Töhrimisestä tuli merkintä';
     window.setTimeout(() => setToast(`🚓 Putkaan ${sentence} s. ${what} · karma ${karma}`), 500);
   };
   const caughtStealing = (itemId: string) => {
