@@ -235,6 +235,19 @@ export const SOUNDS = {
     tone(v, { type: 'sawtooth', f: 45, f2: 90, at: 0.6, a: 0.05, d: 0.4, g: 0.08, lp: 900 });
   },
 
+  jump: (v: Voice) => {
+    noise(v, { filter: 'bandpass', f: 600, f2: 1400, q: 0.8, d: 0.14, g: 0.12 });
+  },
+  land: (v: Voice) => {
+    noise(v, { f: r(350, 500), d: 0.09, g: 0.5 });
+    tone(v, { f: 110, f2: 70, d: 0.07, g: 0.12 });
+  },
+  roll: (v: Voice) => {
+    noise(v, { filter: 'bandpass', f: 900, f2: 400, q: 0.7, d: 0.45, g: 0.18 });
+    noise(v, { f: 420, at: 0.12, d: 0.08, g: 0.35 });
+    noise(v, { f: 380, at: 0.4, d: 0.1, g: 0.4 });
+  },
+
   // ---------------------------------------------------------------- footsteps
   stepSoft: (v: Voice) => {
     noise(v, { f: r(500, 800), d: r(0.05, 0.07), g: r(0.4, 0.55) });
