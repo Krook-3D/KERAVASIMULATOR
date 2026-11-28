@@ -52,7 +52,7 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 ## Mitä pelissä on
 
 - **Kerava 3D:nä:** maasto ja mäet, asema ja lähijuna, radan ylitykset, kadut suojateineen ja jalkakäytävineen, metsät, katulamput, minikartta ja vuorokausirytmi (36 minuutin päivä, ilta, yö ja tähdet).
-- **Kymmenen taitoa:** Voima, Kestävyys, Juoksu, Ruoanlaitto, Kalastus, Hustlaus, Art, Kamppailu, Rakentaminen ja Kyttien pakoilu, tasot 1–50.
+- **Kymmenen taitoa:** Voima, Kestävyys, Juoksu, Ruoanlaitto, Kalastus, Hustlaus, Art, Kamppailu, Rakentaminen ja Kyttien pakoilu, tasot 1–99.
 - **Hahmo:** hahmonluonti, parturi, vartalo joka muuttuu treenin mukaan, karma-aura ja kolmannen persoonan kamera.
 - **Sisätilat:** Prisma, Alepa, Motonet, K-Rauta, kuntosali, uimahalli, Ahjo Training Center, parturi, poliisiasema, putka, asema ja tunneli.
 - **Aktiviteetit:** painot, uinti, säkki, paini ja sparri, kahdeksan reseptin kokkaus, vapaalla kädellä maalattavat graffitit ja rakentaminen.

@@ -639,3 +639,17 @@ describe('cars', () => {
     expect(st.player!.money).toBe(1400);
   });
 });
+
+describe('levels up to 99', () => {
+  it('every skill caps at 99 and the curve keeps rising', async () => {
+    const { levelFromXp, xpForLevel, MAX_LEVEL, levelProgress } = await import('./xp/xp');
+    expect(MAX_LEVEL).toBe(99);
+    expect(xpForLevel(50)).toBe(63700);
+    expect(xpForLevel(99)).toBe(247450);
+    expect(levelFromXp(247449)).toBe(98);
+    expect(levelFromXp(247450)).toBe(99);
+    expect(levelFromXp(10_000_000)).toBe(99);
+    expect(levelProgress(10_000_000)).toBe(1);
+    expect(xpForLevel(99) - xpForLevel(98)).toBeGreaterThan(xpForLevel(51) - xpForLevel(50));
+  });
+});

@@ -191,7 +191,7 @@ Oma käyrä (ei RuneScapen taulukkoa): kumulatiivinen XP tasolle `L` on
 xpForLevel(L) = 50 · (L − 1) · (L + 2) / 2   →   L1: 0, L2: 100, L3: 250, L4: 450, L5: 700, L10: 2700, L20: 10450
 ```
 
-Sama kaava character levelille ja skilleille, maksimi aluksi 50. Käyrää on helppo säätää yhdestä paikasta (`src/game/xp/`).
+Sama kaava character levelille ja skilleille, maksimi 99 (L50: 63 700 XP, L99: 247 450 XP). Käyrää on helppo säätää yhdestä paikasta (`src/game/xp/`).
 
 ## 6. UI-rakenne
 
