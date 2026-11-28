@@ -1105,7 +1105,7 @@ button.inv-slot:disabled { cursor: default; }
 .fishing button { margin-top: 8px; }
 
 /* timed wrestling / sparring */
-.bout { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); min-width: 300px; padding: 12px 18px 14px; border-radius: 14px; background: rgba(14, 16, 22, 0.82); color: #f2f4f8; text-align: center; pointer-events: none; z-index: 20; }
+.bout { position: absolute; right: 24px; top: 140px; width: 260px; padding: 12px 18px 14px; border-radius: 14px; background: rgba(14, 16, 22, 0.82); color: #f2f4f8; text-align: center; pointer-events: none; z-index: 20; }
 .bout__title { font-weight: 700; font-size: 0.95rem; opacity: 0.9; }
 .bout__prompt { position: relative; width: 120px; height: 120px; margin: 10px auto 4px; display: grid; place-items: center; }
 .bout__arrow { font-size: 64px; font-weight: 900; color: #ffd23f; text-shadow: 0 2px 0 #000; }

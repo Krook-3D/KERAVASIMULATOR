@@ -86,7 +86,8 @@ interface GameWorldProps {
 /** Advances the game clock (seconds, capped per frame). */
 function Clock({ clockRef }: { clockRef: MutableRefObject<number> }) {
   useFrame((_, dt) => {
-    clockRef.current += Math.min(dt, 0.5);
+    // ?debug=1: window.__keravaSlow (e.g. 0.1) slows the game clock to look at an animation
+    clockRef.current += Math.min(dt, 0.5) * ((window as unknown as { __keravaSlow?: number }).__keravaSlow ?? 1);
   });
   return null;
 }
