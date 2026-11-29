@@ -18,6 +18,8 @@ export interface CarModel {
   grip: number;
   colors: string[];
   blurb: string;
+  /** Body style it is drawn with (see components/world/vehicles/carBodies). */
+  body: 'sedan' | 'hatch' | 'wagon' | 'van' | 'pickup';
 }
 
 export const CAR_MODELS: Record<CarModelId, CarModel> = {
@@ -30,6 +32,7 @@ export const CAR_MODELS: Record<CarModelId, CarModel> = {
     grip: 0.16,
     colors: ['#9a3b2e', '#6f7a3c', '#c9c2b2'],
     blurb: 'Katsastettu viimeksi joskus. Lämmitin toimii, radio ei.',
+    body: 'hatch',
   },
   farmari: {
     id: 'farmari',
@@ -40,6 +43,7 @@ export const CAR_MODELS: Record<CarModelId, CarModel> = {
     grip: 0.17,
     colors: ['#2b3a55', '#e9e6df', '#4a4f57'],
     blurb: 'Iso takakontti, vetokoukku ja vain yksi omistaja ennen sinua.',
+    body: 'wagon',
   },
   tuunattu: {
     id: 'tuunattu',
@@ -50,6 +54,7 @@ export const CAR_MODELS: Record<CarModelId, CarModel> = {
     grip: 0.19,
     colors: ['#ffd23f', '#111318', '#d4202a'],
     blurb: 'Matalaksi laskettu, isot vanteet ja pakoputki joka kuuluu Savioon asti.',
+    body: 'sedan',
   },
 };
 

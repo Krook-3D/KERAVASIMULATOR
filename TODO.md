@@ -126,6 +126,7 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 - [x] Taidot tasolle 99 asti
 - [x] Hyppy (Space) ja kierintä (Shift): `stepJump`/`rollSpin` (game/world/movement.ts), asennot `poseJump`/`poseRoll`, äänet jump/land/roll. Debug: `window.__keravaSlow = 0.01` hidastaa pelaajan animaatiota
 - [x] NPC-liikenne kaduilla (16 autoa, 3 poliisipartiota), autovarkaus seisovasta autosta, poliisin pysäytykset (todennäköisyys kasvaa huumeista ja varastetusta autosta), takaa-ajot ja pidätys
+- [x] Autojen korimallit: sedan, pikkuauto, farmari, pakettiauto ja lava-auto pyöreillä muodoilla, heijastava metallimaali, lasit, kromivanteet; pyörät pyörivät, etupyörät kääntyvät ja kori kallistuu
 - [ ] Autot: tankkaus, pysäköintisakot, liikennevalot
 - [ ] Taustamusiikki
 - [ ] Kalastus-skillille oma aktiviteetti (skilli on listalla, mutta sitä ei vielä voi harjoittaa)

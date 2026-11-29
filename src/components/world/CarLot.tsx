@@ -19,7 +19,7 @@ export function CarLot({ lot, groundAt }: { lot: { at: WorldXZ; yaw: number; sig
         const x = lot.at[0] + ox * (4 + i * 3.2), z = lot.at[1] + oz * (4 + i * 3.2);
         return (
           <group key={id} position={[x, groundAt(x, z), z]} rotation-y={lot.yaw}>
-            <CarMesh color={CAR_MODELS[id].colors[0]!} />
+            <CarMesh color={CAR_MODELS[id].colors[0]!} body={CAR_MODELS[id].body} />
           </group>
         );
       })}

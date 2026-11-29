@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CAR_MODELS, CAR_RESALE, carProbe, crashHurt, kmh, type CarModelId, type CarState } from '../../../../game/vehicle/cars';
+import { CAR_MODELS, CAR_RESALE, carProbe, crashHurt, kmh, type CarModel, type CarModelId, type CarState } from '../../../../game/vehicle/cars';
 import { worldToLngLat, type WorldXZ } from '../../../../game/world/projection';
 import { sfx } from '../../../../audio';
 import type { GameCtx, Spot } from '../gameWorld.types';
@@ -17,7 +17,7 @@ export function useDriving(ctx: GameCtx, w: WorldSetup) {
   const [ride, setRide] = useState<'own' | 'stolen' | null>(null);
   const driving = ride !== null;
   /** A car you took off the street (not saved: it is gone after a reload or an arrest). */
-  const [stolen, setStolen] = useState<{ model: CarModelId; color: string } | null>(null);
+  const [stolen, setStolen] = useState<{ model: CarModelId; color: string; body?: CarModel['body'] } | null>(null);
   const stolenRef = useRef<CarState>({ x: 0, z: 0, yaw: 0, speed: 0, steer: 0 });
   const [speed, setSpeed] = useState(0);
   const car = player?.car;
@@ -147,10 +147,10 @@ export function useDriving(ctx: GameCtx, w: WorldSetup) {
   if (scene === 'world' && stolen && ride !== 'stolen') spots.push({ at: [stolenRef.current.x, stolenRef.current.z], label: '🚗 Varastettu auto', info: 'Tämä ei ole sinun. Poliisi etsii tällaista.', use: () => enter('stolen') });
 
   /** You took a car off the street: you are now at its wheel. */
-  const startStolen = (s: CarState, model: CarModelId, color: string) => {
+  const startStolen = (s: CarState, model: CarModelId, color: string, body?: CarModel['body']) => {
     if (driving) return;
     stolenRef.current = { ...s, speed: 0, steer: 0 };
-    setStolen({ model, color });
+    setStolen({ model, color, body });
     close();
     setRoute([]);
     sfx('carDoor');

@@ -102,6 +102,8 @@ export interface TrafficCar {
   id: number;
   police: boolean;
   color: string;
+  /** Body style: sedan, hatch, wagon, van or pickup (police drive wagons). */
+  body: 'sedan' | 'hatch' | 'wagon' | 'van' | 'pickup';
   lane: number;
   /** Distance along the lane from its start. */
   s: number;
@@ -121,6 +123,11 @@ export const TRAFFIC = {
   colors: ['#c8312b', '#2b3a55', '#e9e6df', '#4a4f57', '#6f7a3c', '#1d2433', '#9aa0a8', '#2a5fb8', '#7a2e48'],
 };
 
+/** Street mix of body styles from a 0–1 roll. */
+export function bodyRoll(r: number): TrafficCar['body'] {
+  return r < 0.32 ? 'sedan' : r < 0.56 ? 'hatch' : r < 0.76 ? 'wagon' : r < 0.9 ? 'van' : 'pickup';
+}
+
 /** Places a car at a random point of a random lane (rng 0–1). */
 export function spawnCar(lanes: Lane[], id: number, police: boolean, rng: () => number, near?: WorldXZ, radius = 300): TrafficCar | null {
   for (let tries = 0; tries < 40; tries++) {
@@ -132,7 +139,7 @@ export function spawnCar(lanes: Lane[], id: number, police: boolean, rng: () => 
     const p = lanePoint(l, s, dir, l.width * 0.22);
     if (near && Math.hypot(p.x - near[0], p.z - near[1]) > radius) continue;
     const cruise = (l.width > 10 ? 12 : 8.5) * (0.85 + rng() * 0.3);
-    return { id, police, color: police ? '#f4f6f8' : TRAFFIC.colors[Math.floor(rng() * TRAFFIC.colors.length)]!, lane, s, dir, speed: cruise, cruise, ...p };
+    return { id, police, color: police ? '#f4f6f8' : TRAFFIC.colors[Math.floor(rng() * TRAFFIC.colors.length)]!, body: police ? 'wagon' : bodyRoll(rng()), lane, s, dir, speed: cruise, cruise, ...p };
   }
   return null;
 }

@@ -3,30 +3,12 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CAR_HALF_L, stepCar, type CarModel, type CarState } from '../../game/vehicle/cars';
 import type { ControlState } from './controls';
-import { useCarGeometries } from './StreetProps';
+import { CarMesh, type CarMotion } from './vehicles/CarMesh';
+import type { CarBody } from './vehicles/carBodies';
 import { NIGHT } from './nightState';
 import { setEngine } from '../../audio/ambience';
 
-/** One car: body in its colour, glass, wheels and lights (headlights glow at night). */
-export function CarMesh({ color, lightsRef }: { color: string; lightsRef?: MutableRefObject<THREE.MeshStandardMaterial | null> }) {
-  const g = useCarGeometries();
-  return (
-    <group>
-      <mesh geometry={g.body} castShadow receiveShadow>
-        <meshStandardMaterial color={color} roughness={0.35} metalness={0.35} />
-      </mesh>
-      <mesh geometry={g.glass}>
-        <meshStandardMaterial color="#1f2c3a" roughness={0.15} metalness={0.6} />
-      </mesh>
-      <mesh geometry={g.wheels} castShadow>
-        <meshStandardMaterial color="#18191c" roughness={0.8} />
-      </mesh>
-      <mesh geometry={g.lights}>
-        <meshStandardMaterial ref={lightsRef} color="#fffbe8" emissive="#fff2c0" emissiveIntensity={0.4} />
-      </mesh>
-    </group>
-  );
-}
+export { CarMesh } from './vehicles/CarMesh';
 
 const FWD = ['w', 'arrowup'];
 const BACK = ['s', 'arrowdown'];
@@ -38,8 +20,10 @@ const RIGHT = ['d', 'arrowright'];
  * steer it (W/S gas and brake, A/D steer, Space handbrake), the camera swings
  * in behind it and the player's position (camera target, minimap) follows.
  */
-export function DrivableCar({ color, model, stateRef, driving, controlRef, positionRef, groundHeight, blocked, onCrash, onSpeed }: {
+export function DrivableCar({ color, body, model, stateRef, driving, controlRef, positionRef, groundHeight, blocked, onCrash, onSpeed }: {
   color: string;
+  /** Body style; the model's own by default (a stolen van keeps looking like a van). */
+  body?: CarBody;
   model: CarModel;
   stateRef: MutableRefObject<CarState>;
   driving: boolean;
@@ -54,6 +38,7 @@ export function DrivableCar({ color, model, stateRef, driving, controlRef, posit
   const lights = useRef<THREE.MeshStandardMaterial | null>(null);
   const brake = useRef(false);
   const lastCrash = useRef(0);
+  const motion = useRef<CarMotion>({ speed: 0, steer: 0 });
 
   useEffect(() => {
     if (!driving) return;
@@ -105,6 +90,8 @@ export function DrivableCar({ color, model, stateRef, driving, controlRef, posit
       setEngine(true, Math.abs(s.speed) / model.top);
       onSpeed?.(s.speed);
     }
+    motion.current.speed = s.speed;
+    motion.current.steer = s.steer;
     // sit on the ground, pitched along the slope
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
     const yf = groundHeight(s.x + fx * CAR_HALF_L * 0.8, s.z + fz * CAR_HALF_L * 0.8);
@@ -117,7 +104,7 @@ export function DrivableCar({ color, model, stateRef, driving, controlRef, posit
 
   return (
     <group ref={root}>
-      <CarMesh color={color} lightsRef={lights} />
+      <CarMesh color={color} body={body ?? model.body} lightsRef={lights} motionRef={motion} />
     </group>
   );
 }

@@ -520,8 +520,9 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
             )}
             {drive.stolen && (
               <DrivableCar
-                key={`stolen${drive.stolen.model}${drive.stolen.color}`}
+                key={`stolen${drive.stolen.model}${drive.stolen.color}${drive.stolen.body}`}
                 color={drive.stolen.color}
+                body={drive.stolen.body}
                 model={CAR_MODELS[drive.stolen.model]}
                 stateRef={drive.stolenRef}
                 driving={drive.ride === 'stolen'}

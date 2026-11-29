@@ -67,7 +67,7 @@ export function useTraffic(ctx: GameCtx, w: WorldSetup, drive: Drive, toPutka: (
     const p = positionRef.current;
     for (let k = 0; k < 30; k++) {
       const n = spawnCar(lanes, c.id, c.police, Math.random, [p.x, p.z], 380);
-      if (n && Math.hypot(n.x - p.x, n.z - p.z) > 160) return void (carsRef.current[i] = { ...n, color: c.color });
+      if (n && Math.hypot(n.x - p.x, n.z - p.z) > 160) return void (carsRef.current[i] = { ...n, color: c.color, body: c.body });
     }
   };
 
@@ -78,7 +78,7 @@ export function useTraffic(ctx: GameCtx, w: WorldSetup, drive: Drive, toPutka: (
     const p = positionRef.current;
     for (let k = 0; k < 60; k++) {
       const n = spawnCar(lanes, c.id, c.police, Math.random, [p.x, p.z], 100);
-      if (n && Math.hypot(n.x - p.x, n.z - p.z) > 50) return void (carsRef.current[i] = { ...n, color: c.color });
+      if (n && Math.hypot(n.x - p.x, n.z - p.z) > 50) return void (carsRef.current[i] = { ...n, color: c.color, body: c.body });
     }
   };
 
@@ -200,12 +200,13 @@ export function useTraffic(ctx: GameCtx, w: WorldSetup, drive: Drive, toPutka: (
     const c = carsRef.current[i];
     if (!c || drive.driving) return;
     const r = Math.random();
-    const model: CarModelId = r < 0.5 ? 'romu' : r < 0.85 ? 'farmari' : 'tuunattu';
+    // drives like the closest model: small cars like the old hatch, big ones like the wagon
+    const model: CarModelId = c.body === 'hatch' ? 'romu' : c.body === 'sedan' && r < 0.3 ? 'tuunattu' : 'farmari';
     const st: CarState = { x: c.x, z: c.z, yaw: c.yaw, speed: 0, steer: 0 };
     const color = c.color;
     const seen = policeByDistance().find((o) => o.d < POLICE_SIGHT && !police.current.pursuers.has(o.c.id));
     respawnFar(i);
-    drive.startStolen(st, model, color);
+    drive.startStolen(st, model, color, c.body);
     dispatch({ type: 'adjustKarma', amount: -5 });
     sfx('steal');
     if (seen || police.current.mode) {
@@ -310,7 +311,7 @@ export function useTraffic(ctx: GameCtx, w: WorldSetup, drive: Drive, toPutka: (
   useEffect(() => {
     if (!new URLSearchParams(window.location.search).has('debug')) return;
     (window as unknown as Record<string, unknown>).__keravaTraffic = {
-      cars: () => carsRef.current.map((c) => ({ id: c.id, police: c.police, x: Math.round(c.x), z: Math.round(c.z), speed: +c.speed.toFixed(1) })),
+      cars: () => carsRef.current.map((c) => ({ id: c.id, police: c.police, body: c.body, x: Math.round(c.x), z: Math.round(c.z), speed: +c.speed.toFixed(1) })),
       lanes: () => lanes.length,
       mode: () => police.current.mode,
       chase: () => startChase('Debug-takaa-ajo!'),

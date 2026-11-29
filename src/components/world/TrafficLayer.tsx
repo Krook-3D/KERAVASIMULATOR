@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { clearDistance, stepTraffic, type Lane, type TrafficCar } from '../../game/vehicle/traffic';
 import { CAR_MODELS, stepCar, type CarState } from '../../game/vehicle/cars';
-import { CarMesh } from './DrivableCar';
+import { CarMesh, type CarMotion } from './vehicles/CarMesh';
 
 export interface PoliceMode {
   /** Car ids of patrols coming after you (pull-over or chase), and their driving state. */
@@ -55,6 +55,13 @@ export function TrafficLayer({ lanes, carsRef, police, playerRef, groundHeight, 
   const groups = useRef<(THREE.Group | null)[]>([]);
   const bars = useRef<Map<number, THREE.MeshStandardMaterial[]>>(new Map());
   const stuck = useRef<Map<number, number>>(new Map());
+  /** Per car: speed and steering for the wheels and body lean. */
+  const motions = useRef<Map<number, { current: CarMotion }>>(new Map());
+  const motionOf = (id: number) => {
+    let m = motions.current.get(id);
+    if (!m) motions.current.set(id, (m = { current: { speed: 0, steer: 0 } }));
+    return m;
+  };
   const rng = Math.random;
 
   useFrame((_, dtRaw) => {
@@ -96,6 +103,12 @@ export function TrafficLayer({ lanes, carsRef, police, playerRef, groundHeight, 
       }
       const g = groups.current[i];
       const cc = cars[i]!;
+      // wheels: speed, and steering from how fast the heading turns
+      const mo = motionOf(cc.id).current;
+      let dyaw = cc.yaw - c.yaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      mo.speed = chase ? (pol.pursuers.get(c.id)?.speed ?? cc.speed) : cc.speed;
+      mo.steer = chase ? (pol.pursuers.get(c.id)?.steer ?? 0) : THREE.MathUtils.clamp((-dyaw / Math.max(1e-3, dt)) / Math.max(1, cc.speed) * 3, -1, 1);
       if (g) {
         const fx = Math.sin(cc.yaw), fz = Math.cos(cc.yaw);
         const yf = groundHeight(cc.x + fx * 1.6, cc.z + fz * 1.6), yb = groundHeight(cc.x - fx * 1.6, cc.z - fz * 1.6);
@@ -117,7 +130,7 @@ export function TrafficLayer({ lanes, carsRef, police, playerRef, groundHeight, 
     <group>
       {carsRef.current.map((c, i) => (
         <group key={c.id} ref={(el) => void (groups.current[i] = el)}>
-          <CarMesh color={c.color} />
+          <CarMesh color={c.color} body={c.body} motionRef={motionOf(c.id)} />
           {c.police && (
             <PoliceExtras
               barRef={(m, side) => {
