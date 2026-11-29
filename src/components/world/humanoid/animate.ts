@@ -211,3 +211,33 @@ export function poseGrapple(b: HumanBones, sway: number) {
   b.chest.rotation.x = 0.2;
   b.head.rotation.x = -0.2;
 }
+
+/** In the air: knees drawn up, arms out for balance. `k` 0–1 how tucked. */
+export function poseJump(b: HumanBones, k: number) {
+  for (const s of ['L', 'R'] as const) {
+    const out = s === 'L' ? 1 : -1;
+    b[`thigh${s}`].rotation.x = -0.75 * k;
+    b[`shin${s}`].rotation.x = 1.1 * k;
+    b[`foot${s}`].rotation.x = 0.2 * k;
+    b[`upperArm${s}`].rotation.x = -0.5 * k;
+    b[`upperArm${s}`].rotation.z = out * 0.55 * k;
+    b[`forearm${s}`].rotation.x = -0.6 * k;
+  }
+  b.spine.rotation.x = 0.1 * k;
+}
+
+/** Rolled up in a ball for a dodge roll. `k` 0–1 how tucked. */
+export function poseRoll(b: HumanBones, k: number) {
+  for (const s of ['L', 'R'] as const) {
+    const out = s === 'L' ? 1 : -1;
+    b[`thigh${s}`].rotation.set(-1.7 * k, 0, out * 0.1 * k);
+    b[`shin${s}`].rotation.x = 2.2 * k;
+    b[`foot${s}`].rotation.x = 0.3 * k;
+    b[`upperArm${s}`].rotation.set(-1.1 * k, 0, out * 0.2 * k);
+    b[`forearm${s}`].rotation.x = -1.4 * k;
+  }
+  b.hips.position.y = HIPS_Y - 0.25 * k;
+  b.spine.rotation.x = 0.55 * k;
+  b.chest.rotation.x = 0.35 * k;
+  b.neck.rotation.x = 0.4 * k;
+}

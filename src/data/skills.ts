@@ -12,7 +12,7 @@ export const SKILLS: SkillDef[] = [
   { id: 'endurance', name: 'Kestävyys', icon: '🫀', description: 'Pidemmät lenkit, enemmän energiaa, parempi torjunta.' },
   { id: 'running', name: 'Juoksu', icon: '👟', description: 'Nopeampi liikkuminen ja ketterämpi väistö.' },
   { id: 'cooking', name: 'Ruoanlaitto', icon: '🍳', description: 'Raaka-aineista ruokaa, joka palauttaa energiaa.' },
-  { id: 'fishing', name: 'Kalastus', icon: '🎣', description: 'Keravanjoen ahvenet ja legendaarinen hauki.' },
+  { id: 'fishing', name: 'Kalastus', icon: '🎣', description: 'Keravanjoen kalat Motonetin vavalla, särjestä legendaariseen Kuningashaukeen. Vanhan tehtaan putken mutanttikaloja ei kannata syödä.' },
   { id: 'hustling', name: 'Hustlaus', icon: '🤝', description: 'Katukauppa, välitys ja paremmat hinnat. Kovempi maine avaa isommat diilit.' },
   { id: 'art', name: 'Art', icon: '🎨', description: 'Graffitit spraymaaleilla. Rähjäisiin paikkoihin plussaa karmaan, siisteille alueille miinusta. Älä jää kiinni.' },
   { id: 'martial', name: 'Kamppailu', icon: '🥊', description: 'Säkki, paini ja sparri Ahjo Training Centerissä. Yhdessä Voiman kanssa ratkaisee, pärjäätkö kun jengi käy kimppuun.' },

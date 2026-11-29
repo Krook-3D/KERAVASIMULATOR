@@ -55,7 +55,8 @@ export interface ItemDef {
   value: number;
   rarity: Rarity;
   stackable: boolean;
-  effects?: { energy?: number; health?: number };
+  /** Eating it: energy and health change; radiation (0–100) from mutant fish. */
+  effects?: { energy?: number; health?: number; radiation?: number };
   equipSlot?: EquipmentSlot;
   /** Held in the hands: 1 = one hand (left or right), 2 = both hands. */
   hands?: 1 | 2;
@@ -178,6 +179,8 @@ export interface Player {
   lootTaken?: string[];
   /** -100…100. Stealing lowers it, getting caught lowers it 3x; shown as the aura. */
   karma?: number;
+  /** Radiation 0–100 from eating mutant fish; fades over time, makes you ill above 50. */
+  radiation?: number;
   /** Stolen goods still carried, per item id (raises the alert level). */
   stolen?: Record<string, number>;
   /** Thefts since the guard last caught you (catch chance grows with it). */
@@ -192,6 +195,8 @@ export interface Player {
   /** Each crew's patience with you (provocations so far and when they snap). */
   crewMood?: Record<string, import('../game/street/provoke').CrewMood>;
   /** Building plots you own and how far the house on each has got. */
+  /** Own car: model, colour and where it is parked (world metres). */
+  car?: { model: import('../game/vehicle/cars').CarModelId; color: string; x: number; z: number; yaw: number };
   plots?: Record<string, import('../game/world/plots').PlotState>;
   /** Opening cutscene (thrown off the train) has been seen. */
   introDone?: boolean;

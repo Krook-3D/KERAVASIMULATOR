@@ -1060,3 +1060,58 @@ button.inv-slot:disabled { cursor: default; }
   background: #14171f; color: #ffd23f; font: 700 12px var(--font-display, monospace); padding: 2px 6px; border-radius: 8px;
   border: 1px solid #c9a36a; pointer-events: none;
 }
+
+/* speedometer while driving */
+.speedo {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 18px 6px;
+  border-radius: 14px;
+  background: rgba(14, 17, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f2efe6;
+  font: 600 13px Rubik, Arial, sans-serif;
+  pointer-events: none;
+  z-index: 6;
+}
+.speedo b {
+  font-size: 30px;
+  line-height: 1;
+  color: #ffd23f;
+  font-variant-numeric: tabular-nums;
+}
+.speedo span {
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+/* radiation chip: green, pulsing when you are ill */
+.hud__chip--rad { color: #9dff6a; border-color: rgba(120, 255, 80, 0.45); }
+.hud__chip--rad.is-sick { animation: rad-pulse 1.2s ease-in-out infinite; }
+@keyframes rad-pulse { 50% { box-shadow: 0 0 14px rgba(120, 255, 80, 0.7); } }
+
+/* fishing overlay */
+.fishing { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); min-width: 280px; padding: 12px 18px; border-radius: 12px; background: rgba(12, 22, 30, 0.86); color: #eaf4ff; text-align: center; pointer-events: auto; z-index: 20; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.fishing__title { font-weight: 700; margin-bottom: 4px; }
+.fishing__state { font-size: 1.15rem; margin: 6px 0; }
+.fishing__state.is-bite { color: #ffd23f; font-size: 1.5rem; font-weight: 800; animation: rad-pulse 0.4s ease-in-out infinite; }
+.fishing__hint { opacity: 0.75; font-size: 0.85rem; }
+.fishing button { margin-top: 8px; }
+
+/* timed wrestling / sparring */
+.bout { position: absolute; right: 24px; top: 140px; width: 260px; padding: 12px 18px 14px; border-radius: 14px; background: rgba(14, 16, 22, 0.82); color: #f2f4f8; text-align: center; pointer-events: none; z-index: 20; }
+.bout__title { font-weight: 700; font-size: 0.95rem; opacity: 0.9; }
+.bout__prompt { position: relative; width: 120px; height: 120px; margin: 10px auto 4px; display: grid; place-items: center; }
+.bout__arrow { font-size: 64px; font-weight: 900; color: #ffd23f; text-shadow: 0 2px 0 #000; }
+.bout__ring { position: absolute; inset: 0; border: 6px solid #ffd23f; border-radius: 50%; animation: bout-shrink linear forwards; }
+@keyframes bout-shrink { from { transform: scale(1); opacity: 1; } to { transform: scale(0.35); opacity: 0.4; border-color: #ff4a3a; } }
+.bout__result { height: 120px; margin: 10px 0 4px; display: grid; place-items: center; font-size: 1.6rem; font-weight: 800; }
+.bout__result.is-ok { color: #5ee07a; }
+.bout__result.is-bad { color: #ff5a4a; }
+.bout__hint { font-size: 0.8rem; opacity: 0.7; }

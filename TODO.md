@@ -119,6 +119,15 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 - [x] Kauppahallien julkisivut (Motonet, K-Rauta, salit, uimahalli)
 - [x] Bugikierros: quest-esine mahtuu aina reppuun, raha senttitarkkuudella
 - [x] Äänet: kaikki tehosteet syntetisoidaan selaimessa (src/audio), ympäristöäänet vuorokauden ja paikan mukaan, askeleet, juna, äänenvoimakkuus valikossa, M mykistää
+- [x] Ajettavat autot: Keravan Autotori Motonetin pihalla (3 mallia), ajo W/S/A/D, käsijarru, kolarit, auto jää parkkiin ja tallentuu
+- [x] Rata kulkee siltojen ali avoimena, juna seuraa radan korkeutta
+- [x] Ahjo: paini ja thaiboxing-sparri ajoituspelinä (6 nuolta per erä, ikkuna kasvaa Kamppailun mukana). Ohilyönnit vähentävät XP:tä; painissa yli puolet ohi → valmentaja niputtaa (−25 % XP), sparrissa ohilyönnit ovat osumia naamaan. Uusi animaatio (`Bout` FightGymInteriorissa): synkattu clinch, kaadot ja pinnaus matolla, sparri kehän lattialla eikä sen sisällä
+- [x] Kalastus Keravanjoella: ~26 kalapaikkaa rannalla, onki- ja heittovapa Motonetista, 11 kalaa (salakasta Kuningashaukeen), 6 koomista mutanttikalaa ja roskat. Koho painuu → Space iskee. Vanhan tehtaan putki on täynnä mutantteja. Mutantin syöminen vie HP:ta ja nostaa säteilyä (☢️ HUDissa, laskee itsestään, yli 50 vie HP:ta)
+- [x] Taidot tasolle 99 asti
+- [x] Hyppy (Space) ja kierintä (Shift): `stepJump`/`rollSpin` (game/world/movement.ts), asennot `poseJump`/`poseRoll`, äänet jump/land/roll. Debug: `window.__keravaSlow = 0.01` hidastaa pelaajan animaatiota
+- [x] NPC-liikenne kaduilla (16 autoa, 3 poliisipartiota), autovarkaus seisovasta autosta, poliisin pysäytykset (todennäköisyys kasvaa huumeista ja varastetusta autosta), takaa-ajot ja pidätys
+- [x] Autojen korimallit: sedan, pikkuauto, farmari, pakettiauto ja lava-auto pyöreillä muodoilla, heijastava metallimaali, lasit, kromivanteet; pyörät pyörivät, etupyörät kääntyvät ja kori kallistuu
+- [ ] Autot: tankkaus, pysäköintisakot, liikennevalot
 - [ ] Taustamusiikki
 - [ ] Kalastus-skillille oma aktiviteetti (skilli on listalla, mutta sitä ei vielä voi harjoittaa)
 

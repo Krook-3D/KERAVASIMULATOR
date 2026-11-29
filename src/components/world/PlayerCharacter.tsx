@@ -3,10 +3,11 @@ import { useFrame } from '@react-three/fiber';
 import { playFootstep } from '../../audio/footsteps';
 import * as THREE from 'three';
 import type { WorldXZ } from '../../game/world/projection';
-import { ARRIVE_EPSILON, WALK_SPEED } from '../../game/world/movement';
+import { ARRIVE_EPSILON, JUMP, ROLL, rollSpin, stepJump, WALK_SPEED } from '../../game/world/movement';
+import { sfx } from '../../audio';
 
 import { Humanoid, type HumanBones, type Outfit } from './humanoid/Humanoid';
-import { poseFlail, poseLocomotion, resetPose } from './humanoid/animate';
+import { poseFlail, poseJump, poseLocomotion, poseRoll, resetPose } from './humanoid/animate';
 import { defaultAppearance, type Appearance } from '../../game/player/appearance';
 import { ITEMS } from '../../data/items';
 import { buildItemModel, disposeItemModel } from './items/itemModels';
@@ -14,6 +15,8 @@ import { moveDir, type ControlState } from './controls';
 
 /** Longest single move between collision checks, in metres (thinnest wall + padding is 0.84 m). */
 const MAX_SUBSTEP = 0.2;
+/** Height of the point the body turns around in a roll (about the belly when tucked). */
+const ROLL_PIVOT = 0.5;
 
 /** Scripted control used by cutscenes: when active, normal movement is paused. */
 export interface ScriptedPose {
@@ -50,11 +53,13 @@ interface PlayerCharacterProps {
   onSteerStart?: () => void;
   /** Keyboard steering ended at this point. */
   onSteerEnd?: (point: WorldXZ) => void;
+  /** Standing still doing something (fishing): face this point and hold the pose. */
+  activity?: { face: WorldXZ; pose: 'fish' } | null;
 }
 
 
 /** The player: skinned humanoid with click-to-move, wall sliding and procedural run/idle animation. */
-export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd }: PlayerCharacterProps) {
+export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity }: PlayerCharacterProps) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
@@ -63,8 +68,41 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const lastStep = useRef(0);
   const arrivedFor = useRef<WorldXZ | null>(null);
   const steering = useRef(false);
+  /** Jump height above the ground and vertical speed. */
+  const air = useRef({ y: 0, vy: 0, on: false });
+  /** Roll in progress: seconds into it (−cooldown left when ≥ ROLL.time), direction. */
+  const roll = useRef({ t: -1, dx: 0, dz: 0, cool: 0 });
+  const canSteerRef = useRef(!!canSteer);
+  canSteerRef.current = !!canSteer;
 
-  useFrame((_, dt) => {
+  // Space jumps, Shift rolls (only while you could walk with the keys)
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.repeat || !canSteerRef.current || scriptRef.current.active) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const r = roll.current;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (air.current.on || r.t >= 0) return;
+        air.current = { y: 0.001, vy: JUMP.speed, on: true };
+        sfx('jump');
+      } else if (e.key === 'Shift') {
+        if (air.current.on || r.t >= 0 || r.cool > 0) return;
+        const g = root.current;
+        const [kx, kz] = controlRef ? moveDir(controlRef.current) : [0, 0];
+        const yaw = kx || kz ? Math.atan2(kx, kz) : g?.rotation.y ?? 0;
+        roll.current = { t: 0, dx: Math.sin(yaw), dz: Math.cos(yaw), cool: 0 };
+        if (g) g.rotation.y = yaw;
+        sfx('roll');
+      }
+    };
+    window.addEventListener('keydown', down);
+    return () => window.removeEventListener('keydown', down);
+  }, [controlRef, scriptRef]);
+
+  useFrame((_, dtRaw) => {
+    // ?debug=1 can slow the player down to look at an animation (window.__keravaSlow = 0.1)
+    const dt = dtRaw * ((window as unknown as { __keravaSlow?: number }).__keravaSlow ?? 1);
     const g = root.current;
     if (!g) return;
     const pos = positionRef.current;
@@ -86,8 +124,29 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     if (body.current) body.current.rotation.x = 0;
 
     const blocked = (x: number, z: number) => !!collider?.isBlocked([x, z]) || !!extraBlocked?.([x, z], [pos.x, pos.z]);
-    const [kx, kz] = canSteer && controlRef ? moveDir(controlRef.current) : [0, 0];
-    if (kx || kz) {
+    const rl = roll.current;
+    if (rl.cool > 0) rl.cool -= dt;
+    const rolling = rl.t >= 0;
+    const [kx, kz] = canSteer && controlRef && !rolling ? moveDir(controlRef.current) : [0, 0];
+    if (rolling) {
+      // the roll carries you forward whatever the keys say
+      rl.t += dt;
+      const step = ROLL.speed * Math.min(dt, Math.max(0, ROLL.time - (rl.t - dt)));
+      const subs = Math.max(1, Math.ceil(step / MAX_SUBSTEP));
+      const sx = (rl.dx * step) / subs, sz = (rl.dz * step) / subs;
+      for (let i = 0; i < subs; i++) {
+        if (blocked(pos.x + sx, pos.z + sz)) break;
+        pos.x += sx;
+        pos.z += sz;
+      }
+      if (rl.t >= ROLL.time) {
+        rl.t = -1;
+        rl.cool = ROLL.cooldown;
+        if (visible) sfx('land', { gain: 0.6 });
+      }
+      if (target) arrivedFor.current = target;
+      moving = true;
+    } else if (kx || kz) {
       if (!steering.current) {
         steering.current = true;
         onSteerStart?.();
@@ -149,17 +208,52 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       }
     }
 
-    pos.y = THREE.MathUtils.lerp(pos.y, groundHeight([pos.x, pos.z]), Math.min(1, dt * 14));
-    g.position.copy(pos);
+    const a = air.current;
+    if (a.on) {
+      const j = stepJump(a.y, a.vy, Math.min(dt, 0.05));
+      a.y = j.y;
+      a.vy = j.vy;
+      if (j.landed) {
+        a.on = false;
+        if (visible) sfx('land');
+      }
+    }
+    if (activity && !moving) {
+      const want = Math.atan2(activity.face[0] - pos.x, activity.face[1] - pos.z);
+      let diff = want - g.rotation.y;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      g.rotation.y += diff * Math.min(1, dt * 6);
+    }
+    const ground = groundHeight([pos.x, pos.z]);
+    pos.y = THREE.MathUtils.lerp(pos.y, ground, Math.min(1, dt * 14));
+    const lift = a.on ? a.y : 0;
+    g.position.set(pos.x, pos.y + lift, pos.z);
     run.current = THREE.MathUtils.lerp(run.current, moving ? 1 : 0, Math.min(1, dt * (moving ? 10 : 7)));
     walkPhase.current += dt * 11 * run.current;
     // a footstep every half stride (the legs swing on sin(phase))
     const step = Math.floor(walkPhase.current / Math.PI);
     if (step !== lastStep.current) {
       lastStep.current = step;
-      if (moving && visible) playFootstep();
+      if (moving && visible && !a.on && !rolling) playFootstep();
     }
-    if (bones.current) poseLocomotion(bones.current, walkPhase.current, run.current, performance.now() / 1000);
+    const bn = bones.current;
+    const k = rolling ? Math.min(rl.t, ROLL.time) / ROLL.time : 0;
+    if (body.current) {
+      body.current.rotation.x = rolling ? rollSpin(k) : 0;
+      body.current.position.y = ROLL_PIVOT;
+    }
+    if (bn) {
+      poseLocomotion(bn, walkPhase.current, a.on || rolling ? 0 : run.current, performance.now() / 1000);
+      if (rolling) poseRoll(bn, Math.min(1, Math.sin(Math.PI * k) * 2.2));
+      else if (a.on) poseJump(bn, Math.min(1, a.y / 0.35));
+      else if (activity?.pose === 'fish') {
+        // both hands on the rod, out in front
+        bn.upperArmR.rotation.set(-0.75, 0.25, -0.05);
+        bn.forearmR.rotation.x = -0.7;
+        bn.upperArmL.rotation.set(-0.6, -0.35, 0.05);
+        bn.forearmL.rotation.x = -0.9;
+      }
+    }
   });
 
   const outfit = useMemo(() => playerOutfit(color, appearance, shape), [color, appearance, shape?.fat, shape?.muscle]);
@@ -192,8 +286,10 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         <circleGeometry args={[0.6, 20]} />
         <meshBasicMaterial color="#000" transparent opacity={0.28} depthWrite={false} />
       </mesh>
-      <group ref={body}>
-        <Humanoid outfit={outfit} bonesRef={bones} />
+      <group ref={body} position-y={ROLL_PIVOT}>
+        <group position-y={-ROLL_PIVOT}>
+          <Humanoid outfit={outfit} bonesRef={bones} />
+        </group>
       </group>
     </group>
   );

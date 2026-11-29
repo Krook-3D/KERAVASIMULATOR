@@ -19,6 +19,16 @@ import { playerOutfit, type ScriptedPose } from '../PlayerCharacter';
 import { Atmosphere } from '../Atmosphere';
 import { AudioDirector } from '../AudioDirector';
 import { useSoundscape } from './systems/useSoundscape';
+import { useDriving } from './systems/useDriving';
+import { useTraffic } from './systems/useTraffic';
+import { useFishing } from './systems/useFishing';
+import { FishingLayer } from '../FishingLayer';
+import { FishingHud } from './hud/FishingHud';
+import { BoutHud } from './hud/BoutHud';
+import { TrafficLayer } from '../TrafficLayer';
+import { DrivableCar } from '../DrivableCar';
+import { CarLot } from '../CarLot';
+import { CAR_MODELS, kmh } from '../../../game/vehicle/cars';
 import { Effects } from '../Effects';
 import { createXrayUniforms } from '../materials';
 import type { NpcLive } from '../npc/Crowd';
@@ -76,7 +86,8 @@ interface GameWorldProps {
 /** Advances the game clock (seconds, capped per frame). */
 function Clock({ clockRef }: { clockRef: MutableRefObject<number> }) {
   useFrame((_, dt) => {
-    clockRef.current += Math.min(dt, 0.5);
+    // ?debug=1: window.__keravaSlow (e.g. 0.1) slows the game clock to look at an animation
+    clockRef.current += Math.min(dt, 0.5) * ((window as unknown as { __keravaSlow?: number }).__keravaSlow ?? 1);
   });
   return null;
 }
@@ -236,7 +247,10 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
 
   // ------------------------------------------------------------ clicks and arrival
   /** Clicks, keys and steering are ignored while true (cutscene, dialogue, training, riding, painting, chase). */
-  const inputLocked = !!porssi || cutscene || !!dialogue || fading || training.busy || transit.riding || !!graffiti.painting || !!stash.chase || !!talk.gang || !!building.job || !!escapeMash.mash;
+  const drive = useDriving(ctx, w);
+  const fishing = useFishing(ctx, w);
+  const traffic = useTraffic(ctx, w, drive, shop.toPutka, training.busy || transit.riding || !!stash.chase || !!graffiti.painting || !!escapeMash.mash);
+  const inputLocked = !!porssi || cutscene || !!dialogue || fading || training.busy || transit.riding || !!graffiti.painting || !!stash.chase || !!talk.gang || !!building.job || !!escapeMash.mash || drive.driving || !!fishing.session;
   /** Close all open panels when the player walks off. */
   const closePanels = () => {
     transit.setAtBusStop(null);
@@ -279,6 +293,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       openPorssi: setPorssi,
       drop: drops.drop,
       openDrop: drops.openDrop,
+      extraSpots: [...drive.spots, ...traffic.stealSpots, ...fishing.spotsList],
       plotsOwned: building.owned,
     },
     {
@@ -450,13 +465,17 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
   useDebugHook({
     w, scene, cutscene, dispatch, positionRef, jailLive, holdingRef, npcLive, goTo, teleport, setRoute,
     talkToJonne: jailbreak.talkToJonne, onGroundClick, onNpcClick: talk.onNpcClick, spots: interaction.spots, lootTaken: interaction.lootTaken,
-    shop, graffiti, transit, stash, openContextAt, controlRef,
+    shop, graffiti, transit, stash, openContextAt, controlRef, clockRef,
   });
 
   const markersRef = useRef<() => MinimapMarker[]>(() => []);
   markersRef.current = () => {
     const out: MinimapMarker[] = [{ x: MARKET.at.x, z: MARKET.at.z, kind: 'porssi' }];
     if (drops.drop) out.push({ x: drops.drop.x, z: drops.drop.z, kind: 'drop' });
+    const p = positionRef.current;
+    for (const c of traffic.carsRef.current)
+      if (c.police && (traffic.police.current.pursuers.has(c.id) || Math.hypot(c.x - p.x, c.z - p.z) < 250)) out.push({ x: c.x, z: c.z, kind: 'police' });
+    if (state.player?.car && drive.ride !== 'own') out.push({ x: drive.carRef.current.x, z: drive.carRef.current.z, kind: 'car' });
     if (online.status === 'online') for (const r of online.live.current.values()) if (r.scene === 'world') out.push({ x: r.rx, z: r.rz, kind: 'player' });
     return out;
   };
@@ -483,6 +502,50 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
             <GameMap w={w} clouds={clouds} xray={xray} highQuality={highQuality} cutscene={cutscene} playerRef={positionRef} clockRef={clockRef} busRun={transit.busRun} onGroundClick={onGroundClick} />
             <NPCLayer npcs={w.npcs} live={npcLive} terrain={terrain!} cutscene={cutscene} clockRef={clockRef} playerRef={positionRef} talkingId={talk.talkingId} onTalk={talk.onNpcClick} />
             <PorssiPavilion groundAt={remoteGround} playerRef={positionRef} onUse={(tab) => interaction.onGroundClick(tab === 'npc' ? PORSSI_STALL : PORSSI_COUNTER)} />
+            {drive.lot && <CarLot lot={drive.lot} groundAt={(x, z) => w.groundHeight([x, z])} />}
+            {state.player?.car && (
+              <DrivableCar
+                key={`${state.player.car.model}${state.player.car.color}`}
+                color={state.player.car.color}
+                model={CAR_MODELS[state.player.car.model]}
+                stateRef={drive.carRef}
+                driving={drive.ride === 'own'}
+                controlRef={controlRef}
+                positionRef={positionRef}
+                groundHeight={(x, z) => w.groundHeight([x, z])}
+                blocked={traffic.blockedWithTraffic}
+                onCrash={drive.onCrash}
+                onSpeed={drive.onSpeed}
+              />
+            )}
+            {drive.stolen && (
+              <DrivableCar
+                key={`stolen${drive.stolen.model}${drive.stolen.color}${drive.stolen.body}`}
+                color={drive.stolen.color}
+                body={drive.stolen.body}
+                model={CAR_MODELS[drive.stolen.model]}
+                stateRef={drive.stolenRef}
+                driving={drive.ride === 'stolen'}
+                controlRef={controlRef}
+                positionRef={positionRef}
+                groundHeight={(x, z) => w.groundHeight([x, z])}
+                blocked={traffic.blockedWithTraffic}
+                onCrash={drive.onCrash}
+                onSpeed={drive.onSpeed}
+              />
+            )}
+            <FishingLayer session={fishing.session} spots={fishing.spots} playerRef={positionRef} waterY={(p) => w.groundHeight(p)} />
+            {traffic.lanes.length > 0 && (
+              <TrafficLayer
+                key={traffic.roster}
+                lanes={traffic.lanes}
+                carsRef={traffic.carsRef}
+                police={traffic.police}
+                playerRef={positionRef}
+                groundHeight={(x, z) => w.groundHeight([x, z])}
+                blocked={drive.blocked}
+              />
+            )}
             {drops.drop && <PackageDropModel drop={drops.drop} clockRef={clockRef} onClick={() => onGroundClick([drops.drop!.x, drops.drop!.z])} />}
             <WorldObjects w={w} pieces={graffiti.pieces} stashTaken={stash.stashTaken} lootTaken={interaction.lootTaken} owned={building.owned} cutscene={cutscene} playerRef={positionRef} onGroundClick={onGroundClick} />
             <QuestLayer
@@ -561,6 +624,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           onSteerStart={onSteerStart}
           onSteerEnd={onSteerEnd}
           onLockChange={setPointerLocked}
+          activity={fishing.session ? { face: fishing.session.spot.water, pose: 'fish' } : null}
         />
       </Canvas>
       {pointerLocked && !cutscene && <div className="crosshair" aria-hidden />}
@@ -585,6 +649,14 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       )}
       {!cutscene && nearSpot && !inputLocked && <div className="use-prompt"><kbd>E</kbd> Käytä</div>}
 
+      {training.fightActive?.total ? <BoutHud f={training.fightActive} /> : null}
+      {fishing.session && <FishingHud session={fishing.session} level={fishing.level} onStop={fishing.stop} onStrike={fishing.strike} />}
+      {drive.driving && (
+        <div className="speedo">
+          <b>{kmh(drive.speed)}</b> km/h
+          <span>E: nouse autosta · välilyönti: käsijarru</span>
+        </div>
+      )}
       {inWorld && !cutscene && w.world && <Minimap world={w.world} positionRef={positionRef} controlRef={controlRef} markersRef={markersRef} clockRef={clockRef} />}
       {porssi && <PorssiWindow online={online} tab={porssi} onClose={() => setPorssi(null)} />}
       {!cutscene && <OnlineHud online={online} playerCount={online.roster.filter((id) => online.live.current.get(id)?.scene === scene).length} />}
