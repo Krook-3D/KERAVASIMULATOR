@@ -45,7 +45,10 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 | Nuolet tai WASD | Liikkuminen kameran suuntaan |
 | E | Käytä lähintä kohdetta (ovi, hylly, laite, NPC) |
 | Hiiren oikea nappi | Kohteen toimintovalikko |
-| Välilyönti | Pakotilanteissa: hakkaa paetaksesi |
+| Välilyönti | Hyppy. Pakotilanteissa hakkaa paetaksesi, kalastaessa iske |
+| Shift | Kieriminen eteenpäin |
+| Nuolinäppäimet sparrissa | Paina ruudulla näkyvää nuolta ajoissa (Ahjon paini- ja thaiboxing-sparrit) |
+| Autossa W/S, A/D, välilyönti | Kaasu ja jarru, ohjaus, käsijarru. E nousee kyytiin ja pois |
 | M | Äänet päälle tai pois |
 | Esc | Vapauttaa hiiren |
 
@@ -53,14 +56,18 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 
 - **Kerava 3D:nä:** maasto ja mäet, asema ja lähijuna, radan ylitykset, kadut suojateineen ja jalkakäytävineen, metsät, katulamput, minikartta ja vuorokausirytmi (36 minuutin päivä, ilta, yö ja tähdet).
 - **Kymmenen taitoa:** Voima, Kestävyys, Juoksu, Ruoanlaitto, Kalastus, Hustlaus, Art, Kamppailu, Rakentaminen ja Kyttien pakoilu, tasot 1–99.
+- **Liikkuminen jalan:** juoksu, hyppy (välilyönti) ja kieriminen (Shift) omilla animaatioillaan.
 - **Hahmo:** hahmonluonti, parturi, vartalo joka muuttuu treenin mukaan, karma-aura ja kolmannen persoonan kamera.
 - **Sisätilat:** Prisma, Alepa, Motonet, K-Rauta, kuntosali, uimahalli, Ahjo Training Center, parturi, poliisiasema, putka, asema ja tunneli.
-- **Aktiviteetit:** painot, uinti, säkki, paini ja sparri, kahdeksan reseptin kokkaus, vapaalla kädellä maalattavat graffitit ja rakentaminen.
-- **Esineet:** 102 esinettä ja 30-paikkainen reppu. Kaupungissa on 150 löytöpaikkaa, ja pakettipudotukset tuovat aina legendaarisen esineen (Kultainen Rolux, kultainen sorkkarauta, Kultainen Nokka 3310 tai kultaharkko).
+- **Aktiviteetit:** painot, uinti, säkki, Ahjon paini- ja thaiboxing-sparrit (nuolinäppäin oikeaan aikaan tai vastustaja niputtaa sinut ja XP jää pienemmäksi), kahdeksan reseptin kokkaus, vapaalla kädellä maalattavat graffitit ja rakentaminen.
+- **Esineet:** 124 esinettä ja 30-paikkainen reppu. Kaupungissa on 150 löytöpaikkaa, ja pakettipudotukset tuovat aina legendaarisen esineen (Kultainen Rolux, kultainen sorkkarauta, Kultainen Nokka 3310 tai kultaharkko).
 - **Kaupat ja rikollisuus:** ostaminen tai varastaminen, karma, hälytystaso, vartijat, poliisipartiot ja putka. Fiktiivinen katukauppa jengien kanssa, jossa on huijausriski.
 - **Kaupungin elämä:** noin 90 asukasta ja kuusi sekakokoonpanoista jengiä, haarautuvat keskustelut, provosointi ja tappelut.
 - **Questit:** Viilattu vapaus -vankilapako ja kahdeksan maastokätköä, joilla on omistajat.
-- **Liikkuminen:** bussit pysäkeiltä, lähijuna Keravan ja Savion välillä sekä lipuntarkastajat.
+- **Kalastus:** kalapaikat Keravanjoen rannoilla, onkivapa ja heittovapa Motonetista, 11 kalalajia salakasta Keravanjoen Kuningashaukeen sekä roskat. Vanhan tehtaan putken luona nousee koomisia mutanttikaloja (Hehkuva särki, Isotooppi-Ismo…). Niitä ei kannata syödä: HP laskee ja säteily nousee, ja korkea säteily tekee sairaaksi kunnes se laskee.
+- **Autot:** Keravan Autotori Motonetin pihalla (ruosteinen pikkuauto, luotettava farmari ja tuunattu sedan), oma auto tallentuu parkkiin. Viisi korimallia (sedan, pikkuauto, farmari, pakettiauto ja lava-auto) pyöreillä muodoilla, heijastavalla metallimaalilla, laseilla ja kromivanteilla. Pyörät pyörivät, etupyörät kääntyvät ja kori kallistuu kaarteissa ja jarrutuksessa.
+- **Liikenne ja poliisi:** NPC-autot ajavat kaduilla, ja seisovan auton voi varastaa. Poliisi pysäyttää satunnaisesti (todennäköisemmin, jos mukana on paljon kamaa tai auto on varastettu). Jos et pysähdy tai poliisi näkee varkauden, alkaa takaa-ajo, joka päättyy pakoon tai putkaan.
+- **Joukkoliikenne:** bussit pysäkeiltä, lähijuna Keravan ja Savion välillä sekä lipuntarkastajat.
 - **Tontit ja talot:** 42 ostettavaa tonttia, neljä rakennusvaihetta, seitsemän laajennusta (piha, terassi, aita, eristys, sauna, autotalli ja aurinkopaneelit), maalaus, lepo kotona ja vuokraus. Materiaalit saa Motonetista ja K-Raudasta.
 - **Moninpeli:** tilit, muut pelaajat ja chat, pelaajien välinen kauppa kaksoisvahvistuksella sekä Kerava-Pörssi torilla: tilauskirja, välitystili ja noutolaatikko.
 - **Äänet:** kaikki tehosteet ja ympäristöäänet syntetisoidaan selaimessa, joten äänitiedostoja ei ladata.
@@ -70,14 +77,14 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 - **Selain:** React 19, Vite, TypeScript (strict), Three.js ja React Three Fiber, drei, postprocessing, Web Audio API.
 - **Palvelin:** Node.js 22, Fastify, ws, zod ja PostgreSQL.
 - **Rakenne:**
-  - `src/game/` sisältää pelisäännöt puhtaina, testattavina funktioina.
-  - `src/components/world/` sisältää 3D-maailman. Pelijärjestelmät ovat hookeja kansiossa `GameWorld/systems/`.
+  - `src/game/` sisältää pelisäännöt puhtaina, testattavina funktioina, esimerkiksi `game/vehicle/` (autot, liikenne ja poliisi) ja `game/fishing/` (kalat, mutantit ja säteily).
+  - `src/components/world/` sisältää 3D-maailman. Pelijärjestelmät ovat hookeja kansiossa `GameWorld/systems/`, ja autojen korimallit ja materiaalit ovat kansiossa `vehicles/`.
   - `src/data/` sisältää esineet ja taidot.
   - `src/audio/` sisältää äänimoottorin.
   - `shared/` sisältää säännöt, jotka selain ja palvelin jakavat.
   - `server/` on moninpelipalvelin.
-- **Testit:** 66 pelisääntötestiä (`npm test`) ja 69 palvelintestiä (`cd server && npm test`).
-- **Debug:** `?debug=1` osoitteen perässä tuo konsoliin komennot `window.__kerava` (teleport, kamera, tontit, kaupat), `__keravaDrop()` ja `__keravaHour(h)`.
+- **Testit:** 120 pelisääntötestiä (`npm test`) ja 69 palvelintestiä (`cd server && npm test`).
+- **Debug:** `?debug=1` osoitteen perässä tuo konsoliin komennot `window.__kerava` (teleport, kamera, tontit, kaupat), `__keravaTraffic` (autot, pysäytys, takaa-ajo), `__keravaFishing` (kalapaikat, nappaa heti), `__keravaDrop()` ja `__keravaHour(h)`.
 
 ## Dokumentaatio
 
