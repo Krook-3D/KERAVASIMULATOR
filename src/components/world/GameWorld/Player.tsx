@@ -41,7 +41,7 @@ export function Player(props: {
   onSteerStart: () => void;
   onSteerEnd: (p: WorldXZ) => void;
   onLockChange: (locked: boolean) => void;
-  activity?: { face: WorldXZ; pose: 'fish' } | null;
+  activity?: { face: WorldXZ; pose: 'fish' | 'chop' | 'mine'; period?: number } | null;
 }) {
   const { route, positionRef } = props;
   const target = route[0] ?? null;

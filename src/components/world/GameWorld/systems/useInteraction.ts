@@ -53,6 +53,8 @@ export interface SpotActions {
   plotsOwned: Record<string, unknown>;
   /** Hotspots owned by other systems (the car lot, your car). */
   extraSpots: Spot[];
+  /** Hotspots inside the current interior owned by other systems (your home). */
+  interiorSpots: Spot[];
 }
 
 /**
@@ -128,10 +130,11 @@ export function useInteraction(
       list.push({ at: sh.till, label: '💳 Kassa', info: 'Maksa korin tuotteet täällä.', use: () => a.setAtTill(true) });
     }
     if (scene === 'police') list.push({ at: POLICE_DESK_SPOT, label: '👮 Asiakaspalvelu', info: 'Poliisiaseman tiski.', use: a.talkAtPoliceDesk });
+    list.push(...a.interiorSpots);
     return list;
     // The actions read the latest state through closures re-created each render;
     // the list is rebuilt when any of these change (same dependencies as before the split).
-  }, [scene, doors, jonneAt, goTo, a.jailStep, player, a.carrying, busStops, trainStops, a.currentLook, loot, lootTaken, a.putkaUntil, cookSpots, stashes, a.stashTaken, a.chase, w.plots, a.plotsOwned, a.drop, a.extraSpots]);
+  }, [scene, doors, jonneAt, goTo, a.jailStep, player, a.carrying, busStops, trainStops, a.currentLook, loot, lootTaken, a.putkaUntil, cookSpots, stashes, a.stashTaken, a.chase, w.plots, a.plotsOwned, a.drop, a.extraSpots, a.interiorSpots]);
 
   /**
    * A click in the world. There is no click-to-walk: you move with the arrow

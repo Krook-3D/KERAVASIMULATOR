@@ -19,6 +19,8 @@ import { PoliceInterior } from '../interiors/PoliceInterior';
 import { KRautaInterior } from '../interiors/KRautaInterior';
 import { MotonetInterior } from '../interiors/MotonetInterior';
 import { FightGymInterior, type FightActive } from '../interiors/FightGymInterior';
+import { HomeInterior } from '../interiors/HomeInterior';
+import type { FurnitureSlot } from '../../../game/crafting/crafting';
 import { FIGHT_SPOTS } from '../../../game/interiors/interiors';
 import { PrisonGuards, type JailLive } from '../quest/Jailbreak';
 import type { playerOutfit } from '../PlayerCharacter';
@@ -45,6 +47,9 @@ export function InteriorScene(props: {
   onCaught: () => void;
   onFiled: () => void;
   onGroundClick: (p: WorldXZ) => void;
+  /** Your home: placed furniture and the wall colour. */
+  homeFurniture: Partial<Record<FurnitureSlot, string>>;
+  homeColor?: string;
   /** Clickable products on the Prisma shelves. */
   shelf: ShelfProductsProps;
 }) {
@@ -61,6 +66,7 @@ export function InteriorScene(props: {
       {scene === 'barber' && <BarberInterior />}
       {scene === 'motonet' && <MotonetInterior />}
       {scene === 'krauta' && <KRautaInterior />}
+      {scene === 'home' && <HomeInterior furniture={props.homeFurniture} color={props.homeColor} />}
       {scene === 'fightgym' && <FightGymInterior active={props.fightActive} outfit={outfit} clockRef={clockRef} />}
       {scene === 'fightgym' && (
         <>

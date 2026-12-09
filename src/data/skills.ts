@@ -17,5 +17,8 @@ export const SKILLS: SkillDef[] = [
   { id: 'art', name: 'Art', icon: '🎨', description: 'Graffitit spraymaaleilla. Rähjäisiin paikkoihin plussaa karmaan, siisteille alueille miinusta. Älä jää kiinni.' },
   { id: 'martial', name: 'Kamppailu', icon: '🥊', description: 'Säkki, paini ja sparri Ahjo Training Centerissä. Yhdessä Voiman kanssa ratkaisee, pärjäätkö kun jengi käy kimppuun.' },
   { id: 'construction', name: 'Rakentaminen', icon: '🔨', description: 'Osta oma tontti ja rakenna talo: perustus, runko, katto ja ikkunat, sitten laajennukset. Materiaalit Motonetista ja K-Raudasta.' },
+  { id: 'woodcutting', name: 'Puunhakkuu', icon: '🪓', description: 'Kaada puita kirveellä: kuusi, koivu, mänty ja vanhat ikihongat. Tukit lankuiksi työpenkillä tai polttopuiksi sulatukseen.' },
+  { id: 'mining', name: 'Louhinta', icon: '⛏️', description: 'Louhi kiveä ja malmia hakulla Keravan kivikoista ja louhoksista: harmaakivestä kultasuoneen. Joskus kivestä irtoaa jalokivi.' },
+  { id: 'crafting', name: 'Käsityö', icon: '🛠️', description: 'Työpenkillä omalla tontilla: lankut, kivilaatat, metalliharkot, työkalut, korut ja huonekalut omaan kotiin. Kalusteet nostavat kodin mukavuutta.' },
   { id: 'evasion', name: 'Kyttien pakoilu', icon: '🚨', description: 'Partioiden välttely, jahdeista karkuun pääsy ja pienempi heat.' },
 ];

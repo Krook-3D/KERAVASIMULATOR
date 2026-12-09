@@ -17,7 +17,10 @@ export type SkillId =
   | 'evasion'
   | 'martial'
   | 'construction'
-  | 'art';
+  | 'art'
+  | 'mining'
+  | 'woodcutting'
+  | 'crafting';
 
 export interface SkillState {
   /** Total XP in this skill. Level is derived from XP. */
@@ -42,6 +45,7 @@ export type ItemCategory =
   | 'quest'
   | 'collectible'
   | 'drug'
+  | 'furniture'
   | 'misc';
 
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';

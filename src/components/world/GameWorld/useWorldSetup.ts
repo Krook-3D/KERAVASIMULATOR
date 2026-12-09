@@ -4,6 +4,7 @@ import type { WorldXZ } from '../../../game/world/projection';
 import { loadWorldData, worldBounds, type Building, type WorldData } from '../../../game/world/worldData';
 import { createTerrain } from '../../../game/world/terrain';
 import { placeTrees, RoadIndex } from '../../../game/world/vegetation';
+import { placeQuarries, type Quarry } from '../../../game/gathering/gathering';
 import { placePlots, type Plot } from '../../../game/world/plots';
 import { liftProfile } from '../../../game/world/crossings';
 import { lngLatToWorld } from '../../../game/world/projection';
@@ -120,10 +121,26 @@ export function useWorldSetup(scene: SceneId) {
       terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2;
     return placePlots({ free, road: (p, m) => roads.near(p, m), height: (p) => terrain.heightAt(p[0], p[1]), bounds: worldBounds(world) });
   }, [world, collider, terrain, layout]);
+  /** Rock fields for Louhinta: free land away from roads and plots, easy ones near town. */
+  const quarries = useMemo((): Quarry[] => {
+    if (!world || !collider || !terrain || !layout) return [];
+    const roads = new RoadIndex(world.roads);
+    const tori = lngLatToWorld(TORI_LNGLAT);
+    const free = (p: WorldXZ) =>
+      !collider.isBlocked(p, 4) &&
+      !isTrackBlocked(layout, p) &&
+      !isInStationClearZone(layout, p) &&
+      dist(p, PRISON_AT) > 70 &&
+      dist(p, tori) > 90 &&
+      !plots.some((pl) => Math.abs(p[0] - pl.at[0]) < pl.size / 2 + 8 && Math.abs(p[1] - pl.at[1]) < pl.size / 2 + 8) &&
+      terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2;
+    return placeQuarries({ free, road: (p, m) => roads.near(p, m), bounds: worldBounds(world) });
+  }, [world, collider, terrain, layout, plots]);
+  const inQuarry = useCallback((p: WorldXZ) => quarries.some((q) => dist(p, q.at) < 11), [quarries]);
   const inPlot = useCallback((p: WorldXZ) => plots.some((pl) => Math.abs(p[0] - pl.at[0]) < pl.size / 2 + 1 && Math.abs(p[1] - pl.at[1]) < pl.size / 2 + 1), [plots]);
   const excludeTrees = useCallback(
-    (p: WorldXZ) => (layout ? isInStationClearZone(layout, p) : false) || dist(p, PRISON_AT) < 45 || dist(p, PORSSI_AT) < 24 || inPlot(p),
-    [layout, inPlot],
+    (p: WorldXZ) => (layout ? isInStationClearZone(layout, p) : false) || dist(p, PRISON_AT) < 45 || dist(p, PORSSI_AT) < 24 || inPlot(p) || inQuarry(p),
+    [layout, inPlot, inQuarry],
   );
   const grassBlocked = useCallback((p: WorldXZ) => !!collider?.isBlocked(p, 0.6) || (Math.abs(p[0] - PORSSI_AT[0]) < 10.5 && Math.abs(p[1] - PORSSI_AT[1]) < 7.5) || (layout ? isTrackBlocked(layout, p) || isInStationClearZone(layout, p) : false), [collider, layout]);
   const clampToWorld = ([x, z]: WorldXZ): WorldXZ => {
@@ -233,6 +250,7 @@ export function useWorldSetup(scene: SceneId) {
     // parked cars: 1.75 m × 4.1 m, long side along the car's heading
     for (const car of streetProps.cars) c.box(car.x, car.z, 0.9, 2.08, car.rotation);
     for (const t of trees) c.circle(t.x, t.z, 0.22 * t.scale);
+    for (const q of quarries) for (const r of q.rocks) c.circle(r.at[0], r.at[1], 0.75 * r.size);
     // bus shelters (see BusStopModel): back wall, side panes, bench, sign pole; open towards the road
     for (const b of busStops) {
       const yaw = Math.atan2(b.side[0], b.side[1]);
@@ -264,7 +282,7 @@ export function useWorldSetup(scene: SceneId) {
       }
     }
     return c;
-  }, [streetProps, trees, busStops, terrain]);
+  }, [streetProps, trees, busStops, terrain, quarries]);
   propColRef.current = propCollider;
 
   return {
@@ -284,6 +302,7 @@ export function useWorldSetup(scene: SceneId) {
     streetProps,
     propCollider,
     plots,
+    quarries,
     houseColRef,
     clampToWorld,
     loot,
