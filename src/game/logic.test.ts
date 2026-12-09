@@ -628,6 +628,16 @@ describe('cars', () => {
     let t = { x: 0, z: 0, yaw: 0, speed: 10, steer: 0 };
     for (let i = 0; i < 20; i++) t = stepCar(t, { throttle: 0.5, steer: 1 }, m, 0.05, () => false).state;
     expect(t.x).toBeLessThan(0);
+    // a handbrake turn at speed slides: the car travels off its nose, then grips again
+    let dr = { x: 0, z: 0, yaw: 0, speed: 18, steer: 0 } as import('./vehicle/cars').CarState;
+    for (let i = 0; i < 12; i++) dr = stepCar(dr, { throttle: 0, steer: 1, brake: true }, m, 0.05, () => false).state;
+    expect(Math.abs(dr.slip ?? 0)).toBeGreaterThan(0.2);
+    for (let i = 0; i < 40; i++) dr = stepCar(dr, { throttle: 0.4, steer: 0 }, m, 0.05, () => false).state;
+    expect(Math.abs(dr.slip ?? 0)).toBeLessThan(0.05);
+    // a glancing hit on a wall slides along it instead of stopping dead
+    const glance = stepCar({ x: 0, z: 0, yaw: 0.5, speed: 12, steer: 0 }, { throttle: 1, steer: 0 }, m, 0.1, (x) => x > 2.2);
+    expect(glance.state.speed).toBeGreaterThan(5);
+    expect(glance.state.z).toBeGreaterThan(0.5);
     // a wall ahead stops the car and reports the hit
     const hit = stepCar({ x: 0, z: 0, yaw: 0, speed: 15, steer: 0 }, { throttle: 1, steer: 0 }, m, 0.1, (_x, z) => z > 2.5);
     expect(hit.impact).toBeGreaterThan(14);

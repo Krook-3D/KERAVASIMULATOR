@@ -249,14 +249,16 @@ export function stopChance(drugUnits: number, stolenCar: boolean, karma = 0): nu
 export const POLICE_SIGHT = 75;
 /** A theft is reported by a witness with this chance when no patrol saw it. */
 export const WITNESS_REPORT = 0.35;
-/** You shake off a chase by staying this far from every patrol for `ESCAPE_HOLD` seconds. */
-export const ESCAPE_DIST = 130;
-export const ESCAPE_HOLD = 8;
+/** You shake off a chase by staying this far from every patrol for `escapeHold` seconds. */
+export const ESCAPE_DIST = 90;
+export const ESCAPE_HOLD = 5;
+/** Seconds you must stay clear to escape: a little less with each Kyttien pakoilu level (never under 3). */
+export const escapeHold = (evasionLevel = 1) => Math.max(3, ESCAPE_HOLD - (evasionLevel - 1) * 0.03);
 /** A patrol this close while you are (nearly) stopped catches you. */
 export const CATCH_DIST = 5;
 
 /** Chase bookkeeping: seconds spent far away grow towards an escape, close calls reset them. */
-export function chaseTick(farFor: number, nearest: number, dt: number): { farFor: number; escaped: boolean } {
-  const f = nearest > ESCAPE_DIST ? farFor + dt : Math.max(0, farFor - dt * 2);
-  return { farFor: f, escaped: f >= ESCAPE_HOLD };
+export function chaseTick(farFor: number, nearest: number, dt: number, evasionLevel = 1): { farFor: number; escaped: boolean } {
+  const f = nearest > ESCAPE_DIST ? farFor + dt : Math.max(0, farFor - dt);
+  return { farFor: f, escaped: f >= escapeHold(evasionLevel) };
 }

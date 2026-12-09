@@ -74,6 +74,8 @@ export interface CarState {
   speed: number;
   /** Steering −1…1 (smoothed). */
   steer: number;
+  /** Slip: how far (rad) the car's travel is off its nose. Grows in a handbrake turn, the tyres pull it back. */
+  slip?: number;
 }
 
 export interface DriveInput {
@@ -106,22 +108,45 @@ export function stepCar(s: CarState, input: DriveInput, m: CarModel, dt: number,
   const t = Math.max(-1, Math.min(1, input.throttle));
   if (t > 0) speed += (speed < 0 ? m.accel * 2.2 : m.accel * (1 - Math.max(0, speed) / m.top)) * t * dt;
   else if (t < 0) speed += (speed > 0.3 ? -m.accel * 2.4 : -m.accel * 0.8 * (1 + speed / REVERSE_TOP)) * -t * dt;
-  // rolling resistance and air drag
+  // rolling resistance and air drag; the handbrake locks the rear wheels (slows, but less than the footbrake)
   const drag = 0.6 + 0.012 * speed * speed;
-  if (t === 0 || input.brake) speed -= Math.sign(speed) * Math.min(Math.abs(speed), (input.brake ? 9 : drag) * dt);
+  if (input.brake) speed -= Math.sign(speed) * Math.min(Math.abs(speed), 5.5 * dt);
+  else if (t === 0) speed -= Math.sign(speed) * Math.min(Math.abs(speed), drag * dt);
   speed = Math.max(-REVERSE_TOP, Math.min(m.top, speed));
 
-  const steer = s.steer + (Math.max(-1, Math.min(1, input.steer)) - s.steer) * Math.min(1, dt * 6);
-  // less steering at high speed, so it stays drivable
-  const lock = m.grip / (1 + Math.abs(speed) / 14);
+  // steering eases in quickly and returns to centre a little slower at speed
+  const want = Math.max(-1, Math.min(1, input.steer));
+  const rate = want === 0 ? 4 + Math.abs(speed) * 0.1 : 7;
+  const steer = s.steer + (want - s.steer) * Math.min(1, dt * rate);
+  // less steering at high speed, so it stays drivable; a handbrake turn swings the tail out
+  const lock = (m.grip / (1 + Math.abs(speed) / 14)) * (input.brake && Math.abs(speed) > 4 ? 1.6 : 1);
   const yaw = s.yaw - steer * lock * speed * dt;
-  const nx = s.x + Math.sin(yaw) * speed * dt;
-  const nz = s.z + Math.cos(yaw) * speed * dt;
-  const next = { x: nx, z: nz, yaw, speed, steer };
-  if (carProbe(next).some(([x, z]) => blocked(x, z))) {
-    return { state: { ...s, yaw: s.yaw, speed: -speed * 0.25, steer }, impact: Math.abs(speed) };
+  // the car keeps going the way it was going and the tyres pull it round to the nose:
+  // quickly with grip, slowly in a handbrake slide
+  const traction = input.brake ? 1.4 : 5 + m.grip * 20;
+  let slip = (s.slip ?? 0) + (s.yaw - yaw);
+  slip = Math.atan2(Math.sin(slip), Math.cos(slip)) * Math.exp(-traction * dt);
+  slip = Math.max(-1.1, Math.min(1.1, slip));
+  if (Math.abs(speed) < 1.5) slip *= Math.exp(-6 * dt);
+  // sliding sideways scrubs speed
+  speed -= Math.sign(speed) * Math.min(Math.abs(speed), Math.abs(Math.sin(slip)) * Math.abs(speed) * 0.9 * dt);
+  const heading = yaw + slip;
+  const nx = s.x + Math.sin(heading) * speed * dt;
+  const nz = s.z + Math.cos(heading) * speed * dt;
+  const next: CarState = { x: nx, z: nz, yaw, speed, steer, slip };
+  if (!carProbe(next).some(([x, z]) => blocked(x, z))) return { state: next, impact: 0 };
+  // a glancing hit slides along the wall (keep the free axis), a head-on one bounces back
+  for (const [x, z] of [[nx, s.z], [s.x, nz]] as const) {
+    const moved = Math.hypot(x - s.x, z - s.z);
+    const full = Math.abs(speed) * dt;
+    if (moved < full * 0.45) continue;
+    const slide: CarState = { x, z, yaw, speed: speed * 0.82, steer, slip: slip * 0.5 };
+    if (!carProbe(slide).some(([px, pz]) => blocked(px, pz))) {
+      const lost = Math.abs(speed) * Math.sqrt(Math.max(0, 1 - (moved / Math.max(full, 1e-6)) ** 2));
+      return { state: slide, impact: lost };
+    }
   }
-  return { state: next, impact: 0 };
+  return { state: { ...s, yaw: s.yaw, speed: -speed * 0.25, steer, slip: 0 }, impact: Math.abs(speed) };
 }
 
 export const kmh = (speed: number) => Math.round(Math.abs(speed) * 3.6);

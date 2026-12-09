@@ -220,6 +220,11 @@ export const SOUNDS = {
     noise(v, { filter: 'highpass', f: 4500, a: 0.02, hold: 0.25, d: 0.1, g: 0.08 });
   },
 
+  skid: (v: Voice) => {
+    // tyres squealing: a wavering high band of noise over a rubbery tone
+    noise(v, { filter: 'bandpass', f: r(1700, 2100), f2: r(1400, 1800), q: 6, d: 0.45, g: 0.16 });
+    tone(v, { type: 'sawtooth', f: r(760, 860), f2: r(680, 760), d: 0.42, g: 0.025 });
+  },
   crash: (v: Voice) => {
     noise(v, { f: 2500, f2: 400, d: 0.35, g: 0.5 });
     tone(v, { f: 90, f2: 40, d: 0.3, g: 0.5 });
@@ -267,7 +272,7 @@ export type SoundId = keyof typeof SOUNDS;
 
 const BUS: Partial<Record<SoundId, Bus>> = { click: 'ui', open: 'ui', toast: 'ui', chat: 'ui' };
 /** Minimum seconds between two plays of the same sound. */
-const GAP: Partial<Record<SoundId, number>> = { click: 0.04, toast: 0.3, xp: 0.25, coin: 0.08, stepSoft: 0.1, stepHard: 0.1, stepWet: 0.1, siren: 3, alarm: 1.5, dropHorn: 2, trainHorn: 2 };
+const GAP: Partial<Record<SoundId, number>> = { click: 0.04, toast: 0.3, xp: 0.25, coin: 0.08, stepSoft: 0.1, stepHard: 0.1, stepWet: 0.1, siren: 3, skid: 0.38, alarm: 1.5, dropHorn: 2, trainHorn: 2 };
 
 const lastPlayed: Partial<Record<SoundId, number>> = {};
 let lastAny = 0;

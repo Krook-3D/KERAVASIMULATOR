@@ -7,6 +7,8 @@ import { CarMesh, type CarMotion } from './vehicles/CarMesh';
 import type { CarBody } from './vehicles/carBodies';
 import { NIGHT } from './nightState';
 import { setEngine } from '../../audio/ambience';
+import { sfx } from '../../audio';
+import { TyreSmoke, type SmokeRef } from './vehicles/TyreSmoke';
 
 export { CarMesh } from './vehicles/CarMesh';
 
@@ -39,6 +41,7 @@ export function DrivableCar({ color, body, model, stateRef, driving, controlRef,
   const brake = useRef(false);
   const lastCrash = useRef(0);
   const motion = useRef<CarMotion>({ speed: 0, steer: 0 });
+  const smoke = useRef<SmokeRef | null>(null);
 
   useEffect(() => {
     if (!driving) return;
@@ -89,9 +92,20 @@ export function DrivableCar({ color, body, model, stateRef, driving, controlRef,
       c.yaw += d * Math.min(1, dt * 2.2 * Math.min(1, Math.abs(s.speed) / 4));
       setEngine(true, Math.abs(s.speed) / model.top);
       onSpeed?.(s.speed);
+      // sliding: squealing tyres and smoke from the rear wheels
+      const sliding = Math.abs(s.slip ?? 0) > 0.22 && Math.abs(s.speed) > 5;
+      if (sliding) {
+        sfx('skid', { gain: Math.min(1, Math.abs(s.slip ?? 0) * 1.5) });
+        const bx = -Math.sin(s.yaw) * CAR_HALF_L * 0.7, bz = -Math.cos(s.yaw) * CAR_HALF_L * 0.7;
+        const sx = Math.cos(s.yaw) * 0.8, sz = -Math.sin(s.yaw) * 0.8;
+        const y = groundHeight(s.x, s.z) + 0.25;
+        smoke.current?.puff(s.x + bx + sx, y, s.z + bz + sz, 0);
+        smoke.current?.puff(s.x + bx - sx, y, s.z + bz - sz, 1);
+      }
     }
     motion.current.speed = s.speed;
     motion.current.steer = s.steer;
+    motion.current.slip = s.slip ?? 0;
     // sit on the ground, pitched along the slope
     const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw);
     const yf = groundHeight(s.x + fx * CAR_HALF_L * 0.8, s.z + fz * CAR_HALF_L * 0.8);
@@ -103,8 +117,11 @@ export function DrivableCar({ color, body, model, stateRef, driving, controlRef,
   });
 
   return (
-    <group ref={root}>
-      <CarMesh color={color} body={body ?? model.body} lightsRef={lights} motionRef={motion} />
-    </group>
+    <>
+      <group ref={root}>
+        <CarMesh color={color} body={body ?? model.body} lightsRef={lights} motionRef={motion} />
+      </group>
+      {driving && <TyreSmoke ref={smoke} />}
+    </>
   );
 }
