@@ -41,6 +41,123 @@ function addColor(geo: THREE.BufferGeometry, hex: string, facade: number, top: n
   geo.setAttribute('aBase', new THREE.BufferAttribute(new Float32Array(count).fill(base), 1));
   geo.setAttribute('aFacade', new THREE.BufferAttribute(facadeArr, 1));
   geo.setAttribute('aTop', new THREE.BufferAttribute(topArr, 1));
+  const n = new Float32Array(count);
+  geo.setAttribute('aU', new THREE.BufferAttribute(n, 1));
+  geo.setAttribute('aLen', new THREE.BufferAttribute(n.slice(), 1));
+}
+
+/**
+ * Per-vertex wall coordinates for the window shader: `aU` metres along the
+ * wall from its start corner and `aLen` the wall's length, so windows sit in
+ * whole bays on every wall whatever its direction. (Roofs keep 0.)
+ */
+function addWallCoords(geo: THREE.BufferGeometry, footprint: WorldXZ[]) {
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const u = geo.getAttribute('aU') as THREE.BufferAttribute, len = geo.getAttribute('aLen') as THREE.BufferAttribute;
+  const edges = footprint.map((a, i) => {
+    const b = footprint[(i + 1) % footprint.length]!;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { a, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, l };
+  });
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    const ys = [pos.getY(t), pos.getY(t + 1), pos.getY(t + 2)];
+    if (Math.max(...ys) - Math.min(...ys) < 0.05) continue; // a roof or floor triangle
+    const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3, cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+    let best = edges[0]!, bd = Infinity;
+    for (const e of edges) {
+      const k = Math.max(0, Math.min(e.l, (cx - e.a[0]) * e.dx + (cz - e.a[1]) * e.dz));
+      const d = Math.hypot(e.a[0] + e.dx * k - cx, e.a[1] + e.dz * k - cz);
+      if (d < bd) (bd = d), (best = e);
+    }
+    for (let v = t; v < t + 3; v++) {
+      u.setX(v, (pos.getX(v) - best.a[0]) * best.dx + (pos.getZ(v) - best.a[1]) * best.dz);
+      len.setX(v, best.l);
+    }
+  }
+}
+
+/** Signed area (shoelace) of a footprint in x/z: tells which way its outline runs. */
+function signedArea(p: WorldXZ[]): number {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[i]!, r = p[(i + 1) % p.length]!;
+    a += q[0] * r[1] - r[0] * q[1];
+  }
+  return a / 2;
+}
+
+/** A box (w along `dir`, h, d across) centred at (x, y, z), non-indexed. */
+function orientedBoxGeo(x: number, y: number, z: number, w: number, h: number, d: number, dir: WorldXZ): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.rotateY(Math.atan2(-dir[1], dir[0]));
+  g.translate(x, y, z);
+  const n = g.toNonIndexed();
+  g.dispose();
+  return n;
+}
+
+const FLOOR_H = 3.1;
+/**
+ * Balconies on apartment blocks: a stack of solid-fronted balconies on the
+ * longest wall (and sometimes the one opposite), floor by floor, like the
+ * Finnish blocks of the 60s–80s.
+ */
+function balconies(b: Building, base: number, color: string, out: THREE.BufferGeometry[]) {
+  const fp = b.footprint;
+  if (b.height < 8.5 || b.height > 45 || fp.length < 4 || fp.length > 12) return;
+  const ccw = signedArea(fp) > 0;
+  const walls = fp.map((a, i) => {
+    const c = fp[(i + 1) % fp.length]!;
+    const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    return { a, l, dir: [(c[0] - a[0]) / l, (c[1] - a[1]) / l] as WorldXZ };
+  }).filter((w) => w.l >= 14).sort((p, q) => q.l - p.l);
+  if (!walls.length) return;
+  const h = hash2(fp[0]![1], fp[0]![0]);
+  const picks = h < 0.55 ? walls.slice(0, 2) : walls.slice(0, 1);
+  const slab = new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25).getStyle();
+  const front = h < 0.3 ? '#7f97a8' : h < 0.6 ? new THREE.Color(color).multiplyScalar(0.72).getStyle() : '#e9e4d8';
+  const floors = Math.floor((b.height - 1) / FLOOR_H);
+  for (const w of picks) {
+    // outward normal: to the right of travel for a clockwise outline (x east, z south)
+    const out1: WorldXZ = ccw ? [w.dir[1], -w.dir[0]] : [-w.dir[1], w.dir[0]];
+    const bays = Math.max(1, Math.floor(w.l / 7.5));
+    const step = w.l / bays;
+    for (let i = 0; i < bays; i++) {
+      if ((i + Math.floor(h * 10)) % 3 === 2) continue; // a stairwell bay without balconies
+      const along = step * (i + 0.5);
+      const cx = w.a[0] + w.dir[0] * along + out1[0] * 0.7, cz = w.a[1] + w.dir[1] * along + out1[1] * 0.7;
+      for (let f = 1; f < floors; f++) {
+        const y = base + 0.3 + f * FLOOR_H;
+        const g = orientedBoxGeo(cx, y + 0.55, cz, Math.min(4.6, step - 1.2), 1.1, 1.4, w.dir);
+        addColor(g, front, 4, b.height, base);
+        out.push(g);
+        const s2 = orientedBoxGeo(cx, y - 0.06, cz, Math.min(4.6, step - 1.2) + 0.1, 0.16, 1.5, w.dir);
+        addColor(s2, slab, 4, b.height, base);
+        out.push(s2);
+      }
+    }
+  }
+}
+
+/** A lift machine room / stair hood and a vent or two on a big flat roof. */
+function roofUnits(b: Building, base: number, color: string, out: THREE.BufferGeometry[]) {
+  const fp = b.footprint;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, cx = 0, cz = 0;
+  for (const [x, z] of fp) (minX = Math.min(minX, x)), (maxX = Math.max(maxX, x)), (minZ = Math.min(minZ, z)), (maxZ = Math.max(maxZ, z)), (cx += x), (cz += z);
+  cx /= fp.length;
+  cz /= fp.length;
+  if (maxX - minX < 10 || maxZ - minZ < 10 || b.height < 8) return;
+  const top = base + b.height;
+  const h = hash2(cx, cz);
+  const room = orientedBoxGeo(cx, top + 1.3, cz, 3.4 + h * 2, 2.6, 3.0, [1, 0]);
+  addColor(room, new THREE.Color(color).multiplyScalar(0.85).getStyle(), 2, b.height + 2.6, base);
+  out.push(room);
+  for (let k = 0; k < 2; k++) {
+    const vx = cx + (hash2(cx + k, cz) - 0.5) * (maxX - minX) * 0.5, vz = cz + (hash2(cz, cx + k) - 0.5) * (maxZ - minZ) * 0.5;
+    const vent = orientedBoxGeo(vx, top + 0.55, vz, 0.8, 1.1, 0.8, [1, 0]);
+    addColor(vent, '#8d9197', 2, b.height + 1, base);
+    out.push(vent);
+  }
 }
 
 /** Oriented bounding box from the longest edge, used for gable roofs. */
@@ -133,7 +250,12 @@ export function buildBuildingsGeometry(buildings: Building[], terrain: Terrain |
     if (flat !== walls) walls.dispose();
     const box = BIG_BOX[b.kind ?? ''];
     addColor(flat, box ?? color, box ? 3 : 1, b.height, base);
+    addWallCoords(flat, b.footprint);
     parts.push(flat);
+    if (!small && !box && b.kind !== 'train_station') {
+      balconies(b, base, color, parts);
+      roofUnits(b, base, color, parts);
+    }
 
     if (small) {
       const roof = gableRoof(b.footprint, b.height);

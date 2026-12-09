@@ -52,8 +52,8 @@ export function createBuildingMaterial(xray: XrayUniforms): THREE.MeshStandardMa
     Object.assign(shader.uniforms, xray, { uNight: NIGHT });
     addWorldVaryings(
       shader,
-      'attribute float aFacade;\nattribute float aTop;\nattribute float aBase;\nvarying float vFacade;\nvarying float vTop;\nvarying float vBase;',
-      'vFacade = aFacade;\nvTop = aTop;\nvBase = aBase;',
+      'attribute float aFacade;\nattribute float aTop;\nattribute float aBase;\nattribute float aU;\nattribute float aLen;\nvarying float vFacade;\nvarying float vTop;\nvarying float vBase;\nvarying float vU;\nvarying float vLen;',
+      'vFacade = aFacade;\nvTop = aTop;\nvBase = aBase;\nvU = aU;\nvLen = aLen;',
     );
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -63,6 +63,8 @@ ${WORLD_VARYINGS}
 varying float vFacade;
 varying float vTop;
 varying float vBase;
+varying float vU;
+varying float vLen;
 uniform vec3 uPlayer;
 uniform vec3 uCamera;
 uniform float uRadius;
@@ -83,7 +85,10 @@ ${NOISE_GLSL}`,
         `#include <color_fragment>
   vec3 n = vWorldNormal / max(length(vWorldNormal), 1e-4);
   float grime = vnoise(vWorldPos.xz * 0.35 + vWorldPos.y * 0.2) * 0.12;
-  if (vFacade > 2.5 && n.y < 0.5) {
+  if (vFacade > 3.5) {
+    // balconies: a little weathering, and the soffit underneath in shade
+    diffuseColor.rgb *= (1.0 - grime * 0.8) * (n.y < -0.5 ? 0.6 : 1.0);
+  } else if (vFacade > 2.5 && n.y < 0.5) {
     // big-box store: ribbed cladding, a dark top band, a glass front strip
     float u = abs(n.z) > abs(n.x) ? vWorldPos.x : vWorldPos.z;
     float h = vWorldPos.y - vBase;
@@ -105,10 +110,16 @@ ${NOISE_GLSL}`,
       // flat roof: dark felt with patches
       diffuseColor.rgb = mix(vec3(0.27, 0.28, 0.30), diffuseColor.rgb * 0.5, 0.25) * (0.9 + vnoise(vWorldPos.xz * 0.4) * 0.2);
     } else {
-      float u = abs(n.z) > abs(n.x) ? vWorldPos.x : vWorldPos.z;
       float h = vWorldPos.y - vBase;
       float floorH = vTop < 7.6 ? 2.9 : 3.1;
       float cellW = vTop < 7.6 ? 3.6 : 2.7;
+      // along the wall, in whole window bays that fit it (older geometry: along the world axis)
+      float u = abs(n.z) > abs(n.x) ? vWorldPos.x : vWorldPos.z;
+      if (vLen > 0.5) {
+        float bays = max(1.0, floor(vLen / cellW + 0.5));
+        cellW = vLen / bays;
+        u = clamp(vU, 0.001, vLen - 0.001);
+      }
       vec2 cell = vec2(u / cellW, (h - 0.3) / floorH);
       vec2 f = fract(cell);
       vec2 id = floor(cell);
