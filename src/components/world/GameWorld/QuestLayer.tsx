@@ -31,8 +31,8 @@ export function QuestLayer({ w, jailStep, chase, gang, cutscene, playerRef, cloc
   const terrain = w.terrain!, layout = w.layout!, jonneAt = w.jonneAt;
   return (
     <>
-      {chase && <Pursuers owner={chase.stash.owner} from={chase.from} t0={chase.t0} playerRef={playerRef} clockRef={clockRef} groundAt={(x, z) => terrain.surfaceAt(x, z)} />}
-      {gang && <Pursuers outfits={gangOutfits} from={gang.from} t0={gang.t0} playerRef={playerRef} clockRef={clockRef} groundAt={(x, z) => terrain.surfaceAt(x, z)} />}
+      {chase && <Pursuers owner={chase.stash.owner} from={chase.from} t0={chase.t0} playerRef={playerRef} clockRef={clockRef} groundAt={(x, z) => terrain.groundAt(x, z)} />}
+      {gang && <Pursuers outfits={gangOutfits} from={gang.from} t0={gang.t0} playerRef={playerRef} clockRef={clockRef} groundAt={(x, z) => terrain.groundAt(x, z)} />}
       {jonneAt && <Jonne at={jonneAt} y={0} yaw={w.jonneYaw} onClick={() => onGroundClick(jonneAt)} showMarker={!cutscene && jailStep === JAILBREAK_STEP.notStarted} />}
       {cutscene && <Inspector layout={layout} clockRef={clockRef} />}
       {cutscene && <IntroDirector layout={layout} clockRef={clockRef} positionRef={playerRef} scriptRef={scriptRef} onLine={onLine} onVisible={onVisible} onDone={onIntroDone} />}

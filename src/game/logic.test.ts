@@ -17,7 +17,7 @@ import { CHECK_LEVEL, dealPrice, resolveDeal, scamChance } from './street/street
 import { BUILD_STAGES, placePlots, plotPrice, plotResale, plotSize, pricePerM2 } from './world/plots';
 import { escapeChance } from './street/escape';
 import { findJunctions } from './world/junctions';
-import { crossingLift, findCrossings } from './world/crossings';
+import { crossingLift, findCrossings, walkLift, wallOffset } from './world/crossings';
 import { ATTACK_MAX, ATTACK_MIN, freshMood, provoke } from './street/provoke';
 
 const fresh = (): GameState => ({ player: createPlayer('Testi') });
@@ -429,6 +429,17 @@ describe('road–rail crossings', () => {
     expect(Math.abs(crossingLift(cs[0]!, [-60, -300]))).toBeLessThan(crossingLift(cs[0]!, [-20, -300]));
     expect(crossingLift(cs[0]!, [-180, -300])).toBe(0);
     expect(crossingLift(cs[0]!, [0, -250])).toBe(0);
+  });
+  it('a bridge mapped as road + two sidewalks is one wider crossing, with solid walls', () => {
+    const cs = findCrossings({
+      roads: [rail, { kind: 'path', points: [[-200, -307], [200, -307]] }, { kind: 'major', points: [[-200, -300], [200, -300]] }, { kind: 'path', points: [[-200, -293], [200, -293]] }],
+    });
+    expect(cs).toHaveLength(1);
+    expect(cs[0]!.road).toBe('major');
+    expect(wallOffset(cs[0]!)).toBeGreaterThan(8);
+    // on the deck you are up; beside the deck (by the tracks) you stay down
+    expect(walkLift(cs[0]!, [0, -300])).toBeGreaterThan(6);
+    expect(walkLift(cs[0]!, [5, -300 + wallOffset(cs[0]!) + 2])).toBe(0);
   });
   it('OSM tags win, and parallel tracks make one crossing', () => {
     const rail2 = { kind: 'rail' as const, points: [[12, -500], [12, 500]] as [number, number][] };

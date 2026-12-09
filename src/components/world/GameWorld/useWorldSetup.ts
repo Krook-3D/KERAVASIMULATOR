@@ -5,7 +5,7 @@ import { loadWorldData, worldBounds, type Building, type WorldData } from '../..
 import { createTerrain } from '../../../game/world/terrain';
 import { placeTrees, RoadIndex } from '../../../game/world/vegetation';
 import { placePlots, type Plot } from '../../../game/world/plots';
-import { liftProfile } from '../../../game/world/crossings';
+import { inWallGap, liftProfile, wallOffset } from '../../../game/world/crossings';
 import { lngLatToWorld } from '../../../game/world/projection';
 import { placeStreetProps } from '../../../game/world/streetProps';
 import { PropCollider } from '../../../game/world/propCollider';
@@ -41,6 +41,8 @@ import type { TrainStop, WorldDoor } from './gameWorld.types';
  * colliders, doors, NPCs, loot, grills, stashes, bus and train stops.
  * Everything here is deterministic for a given world.
  */
+/** Highest step (m) the player can climb in one movement sub-step (0.2 m). */
+const MAX_CLIMB = 0.6;
 const PORSSI_AT: WorldXZ = [MARKET.at.x, MARKET.at.z];
 
 export function useWorldSetup(scene: SceneId) {
@@ -91,7 +93,7 @@ export function useWorldSetup(scene: SceneId) {
   const groundHeight = useCallback(
     (p: WorldXZ) => {
       if (scene !== 'world') return 0;
-      return layout ? stationGroundHeight(layout, p, terrain ? terrain.surfaceAt(p[0], p[1]) : 0) : 0;
+      return layout ? stationGroundHeight(layout, p, terrain ? terrain.groundAt(p[0], p[1]) : 0) : 0;
     },
     [layout, terrain, scene],
   );
@@ -102,9 +104,12 @@ export function useWorldSetup(scene: SceneId) {
   const extraBlocked = useCallback(
     (p: WorldXZ, from?: WorldXZ) => {
       if (scene !== 'world' || !layout) return false;
-      return isTrackBlocked(layout, p) || (!!from && bridgeBlocked(layout, p, from)) || !!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p);
+      if (isTrackBlocked(layout, p) || !!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p)) return true;
+      if (!from) return false;
+      // no walking up a wall or a bridge abutment: a short step may climb a kerb, not a cliff
+      return bridgeBlocked(layout, p, from) || groundHeight(p) - groundHeight(from) > MAX_CLIMB;
     },
-    [layout, scene],
+    [layout, scene, groundHeight],
   );
   /** Buyable plots on free land (the tori, the station and the prison area stay free). */
   const plots = useMemo((): Plot[] => {
@@ -252,15 +257,16 @@ export function useWorldSetup(scene: SceneId) {
       c.box(x, z - canopy.d / 2 + 0.3, 4.5, 0.2, 0);
       c.box(x + stall.x, z + stall.z, stall.w / 2, stall.d / 2, 0);
     }
-    // bridge parapets and ramp / underpass retaining walls (see buildCrossingGeometry)
+    // bridge parapets and ramp / underpass retaining walls (see buildCrossingGeometry):
+    // wherever the road is off the old ground, its edge is a wall both ways
     for (const cr of terrain?.crossings ?? []) {
-      if (cr.kind === 'end') continue;
+      if (cr.kind === 'end' || cr.back !== undefined) continue;
       const yaw = Math.atan2(cr.dir[0], cr.dir[1]);
-      const edge = cr.halfWidth + 0.25;
-      for (let s = -(cr.span + cr.ramp); s < cr.span + cr.ramp; s += 5) {
-        const sm = s + 2.5;
-        if (Math.abs(cr.lift * liftProfile(cr, sm)) < 1) continue;
-        for (const side of [-1, 1]) c.boxIn(cr.at[0], cr.at[1], yaw, side * edge, sm, 0.2, 2.6);
+      const edge = wallOffset(cr);
+      for (let s = -(cr.span + cr.ramp); s < cr.span + cr.ramp; s += 1.5) {
+        const sm = s + 0.75;
+        if (Math.abs(cr.lift * liftProfile(cr, sm)) < 0.3) continue;
+        for (const side of [-1, 1]) if (!inWallGap(cr, sm, side, terrain!.crossings)) c.boxIn(cr.at[0], cr.at[1], yaw, side * edge, sm, 0.2, 0.8);
       }
     }
     return c;

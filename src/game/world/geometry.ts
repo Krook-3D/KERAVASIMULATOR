@@ -4,7 +4,7 @@ import type { WorldXZ } from './projection';
 import { hash2 } from './random';
 import { ROAD_WIDTH, type Area, type Building, type Road, type RoadKind } from './worldData';
 import { densify, type Terrain } from './terrain';
-import { inEndGap, WIDE_FADE, WIDE_FULL } from './crossings';
+import { inEndGap, inWallGap, WIDE_FADE, WIDE_FULL } from './crossings';
 import { findJunctions, JunctionIndex } from './junctions';
 
 /**
@@ -357,7 +357,8 @@ export function buildRoadLayers(roads: Road[], terrain: Terrain | null = null): 
       if (arm.kind !== 'major') addRibbon(markings, [at(d0 + 4.2, -arm.half + 0.3), at(d0 + 4.2, arm.half - 0.3)], 0.2, 0.09, 0, 0);
     }
   }
-  const d: Drape = terrain ? (x, z) => terrain.surfaceAt(x, z) : null;
+  // roads ride on whatever is higher, the exact ramp or the coarse ground mesh, so grass never shows through
+  const d: Drape = terrain ? (x, z) => terrain.groundAt(x, z) : null;
   const dr: Drape = terrain ? (x, z) => terrain.railAt(x, z) : null;
   return {
     sidewalk: toGeometry(sidewalk, d),
@@ -437,6 +438,49 @@ export function buildTerrainGeometry(t: Terrain): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- road–rail crossings
 
+/** Retaining walls are sampled this often along the road. */
+const WALL_STEP = 1.5;
+
+/** One cross-section of a wall: across the road from d0 to d1 (from the centre line), from lo up to hi. */
+interface Section { s: number; d0: number; d1: number; lo: number; hi: number }
+
+/**
+ * A solid wall through a run of cross-sections (a prism strip, flat-shaded),
+ * on one side (`side` ±1) of a crossing whose frame `at(s, d)` gives world x/z.
+ */
+function slab(secs: Section[], at: (s: number, d: number) => WorldXZ, side: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const corners = (q: Section) => {
+    const [ax, az] = at(q.s, side * q.d0), [bx, bz] = at(q.s, side * q.d1);
+    return [new THREE.Vector3(ax, q.lo, az), new THREE.Vector3(bx, q.lo, bz), new THREE.Vector3(bx, q.hi, bz), new THREE.Vector3(ax, q.hi, az)];
+  };
+  const centre = (vs: THREE.Vector3[]) => vs.reduce((m, v) => m.add(v), new THREE.Vector3()).multiplyScalar(1 / vs.length);
+  const n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  /** A quad a-b-c-d, wound so its front faces away from `inside`. */
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, inside: THREE.Vector3) => {
+    n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+    const out = centre([a, b, c, d]).sub(inside);
+    const pts = n.dot(out) >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c];
+    for (const p of pts) pos.push(p.x, p.y, p.z);
+  };
+  const rings = secs.map(corners);
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r0 = rings[i]!, r1 = rings[i + 1]!;
+    const mid = centre([...r0, ...r1]);
+    for (let k = 0; k < 4; k++) quad(r0[k]!, r0[(k + 1) % 4]!, r1[(k + 1) % 4]!, r1[k]!, mid);
+  }
+  const first = rings[0]!, last = rings[rings.length - 1]!;
+  quad(first[0]!, first[1]!, first[2]!, first[3]!, centre(rings[1]!));
+  quad(last[0]!, last[1]!, last[2]!, last[3]!, centre(rings[rings.length - 2]!));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  const uv = new Float32Array((pos.length / 3) * 2);
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+
 /**
  * Concrete for the road–rail crossings: bridge decks, parapets and abutments,
  * the rail bridge over each underpass, and retaining walls along the ramps.
@@ -451,13 +495,14 @@ export function buildCrossingGeometry(terrain: Terrain): THREE.BufferGeometry | 
     g.translate(x, y, z);
     parts.push(g.index ? g.toNonIndexed() : g);
   };
-  const STEP = 5;
   for (const c of terrain.crossings) {
     if (c.kind === 'end') continue;
     const [ux, uz] = c.dir;
     const px = -uz, pz = ux;
     const at = (s: number, d: number): WorldXZ => [c.at[0] + ux * s + px * d, c.at[1] + uz * s + pz * d];
     const edge = c.halfWidth + 0.25;
+    // a side street's ramp is an earth embankment (terrain), no concrete
+    if (c.back !== undefined) continue;
     if (c.kind === 'over') {
       const deckTop = terrain.surfaceAt(c.at[0], c.at[1]);
       const len = c.span * 2 + 2;
@@ -487,27 +532,44 @@ export function buildCrossingGeometry(terrain: Terrain): THREE.BufferGeometry | 
         box(c.at[0] + rpx * off * side, top + 0.5, c.at[1] + rpz * off * side, 0.3, 1.0, across, c.railDir);
       }
     }
-    // retaining walls along the ramps (and the cut), where the road is well off the old ground
-    for (let s = -(c.span + c.ramp); s < c.span + c.ramp; s += STEP) {
-      if (c.kind === 'over' && Math.abs(s + STEP / 2) < c.span) continue;
-      const sm = s + STEP / 2;
-      for (const side of [-1, 1]) {
-        const [x, z] = at(sm, side * edge);
+    // retaining walls along the ramps (and the cut), where the road is well off the old ground:
+    // continuous slabs whose tops follow the ramp, not a staircase of blocks
+    const T = WIDE_FULL + WIDE_FADE;
+    for (const side of [-1, 1]) {
+      const walls: Section[] = [], rails: Section[] = [];
+      const flush = () => {
+        for (const run of [walls, rails]) {
+          if (run.length > 1) parts.push(slab(run, at, side));
+          run.length = 0;
+        }
+      };
+      for (let s = -(c.span + c.ramp); s <= c.span + c.ramp + 1e-6; s += WALL_STEP) {
+        if (c.kind === 'over' && Math.abs(s) < c.span) {
+          flush();
+          continue;
+        }
+        const [x, z] = at(s, side * (edge - 0.3));
         const road = terrain.surfaceAt(x, z);
         const old = terrain.railAt(x, z);
-        if (Math.abs(road - old) < 0.4) continue;
+        const diff = road - old;
+        if (Math.abs(diff) < 0.3 || inWallGap(c, s, side, terrain.crossings)) {
+          flush();
+          continue;
+        }
         if (c.kind === 'over') {
-          box(x, (Math.min(road, old) - 0.4 + road + 1.0) / 2, z, 0.35, road + 1.4 - Math.min(road, old), STEP + 0.05, c.dir);
+          walls.push({ s, d0: edge - 0.175, d1: edge + 0.175, lo: Math.min(road, old) - 0.4, hi: road + Math.min(1.0, diff * 2) });
         } else {
-          // a solid wall block from the road edge out over the carved ground (the coarse grid carves wider than the road)
-          const T = WIDE_FULL + WIDE_FADE;
-          const [bx, bz] = at(sm, side * (edge + T / 2 - 0.2));
-          const under = Math.abs(sm) < c.span + 1;
-          const hi = under ? old - 0.45 : Math.max(old, terrain.railAt(bx, bz)) + 0.35;
-          const lo = road - 0.4;
-          box(bx, (lo + hi) / 2, bz, T, hi - lo, STEP + 0.05, c.dir);
+          const [ox, oz] = at(s, side * (edge + T));
+          const under = Math.abs(s) < c.span + 1;
+          const top = under ? old - 0.45 : Math.max(old, terrain.railAt(ox, oz)) + 0.05;
+          walls.push({ s, d0: edge - 0.2, d1: edge + T - 0.2, lo: road - 0.4, hi: top });
+          if (under) {
+            if (rails.length > 1) parts.push(slab(rails, at, side));
+            rails.length = 0;
+          } else rails.push({ s, d0: edge - 0.2, d1: edge + 0.12, lo: top - 0.1, hi: top + Math.min(1.0, -diff * 2) });
         }
       }
+      flush();
     }
   }
   if (!parts.length) return null;

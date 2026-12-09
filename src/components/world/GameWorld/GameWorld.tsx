@@ -173,7 +173,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       setRoute([]);
       window.setTimeout(() => {
         setScene(sceneId);
-        const y = sceneId === 'world' && layout ? stationGroundHeight(layout, p, terrain ? terrain.surfaceAt(p[0], p[1]) : 0) : 0;
+        const y = sceneId === 'world' && layout ? stationGroundHeight(layout, p, terrain ? terrain.groundAt(p[0], p[1]) : 0) : 0;
         positionRef.current.set(p[0], y, p[1]);
         if (sceneId === 'world') onMove(worldToLngLat(p));
         window.setTimeout(() => setFading(false), 150);
