@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Cloud, PlacedProp } from '../../game/world/streetProps';
 import { NIGHT } from './nightState';
+import { carGeometry, carMaterials, paintMaterial, type CarBody } from './vehicles/carBodies';
+import { bodyRoll } from '../../game/vehicle/traffic';
 
 const CAR_COLORS = ['#c9ccd1', '#2c2f36', '#f2f2ef', '#8b1e22', '#1f4e8c', '#5f6b72', '#355e3b', '#d6b04a'];
 
@@ -34,65 +36,49 @@ function useInstances(ref: React.RefObject<THREE.InstancedMesh | null>, items: P
   }, [ref, items, color]);
 }
 
-/** Simple hatchback: body, cabin, wheels and lights, all in one geometry per material. */
-function useCarGeometries() {
-  return useMemo(() => {
-    const body = faceted(
-      mergeGeometries([
-        new THREE.BoxGeometry(1.75, 0.62, 4.1).translate(0, 0.62, 0),
-        new THREE.BoxGeometry(1.6, 0.56, 2.3).translate(0, 1.2, -0.25),
-      ]),
-    );
-    const glass = faceted(
-      mergeGeometries([
-        new THREE.BoxGeometry(1.62, 0.42, 2.0).translate(0, 1.2, -0.25),
-      ]),
-    );
-    const wheel = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12).rotateZ(Math.PI / 2);
-    const wheels = faceted(
-      mergeGeometries([
-        wheel.clone().translate(0.84, 0.34, 1.3),
-        wheel.clone().translate(-0.84, 0.34, 1.3),
-        wheel.clone().translate(0.84, 0.34, -1.3),
-        wheel.clone().translate(-0.84, 0.34, -1.3),
-      ]),
-    );
-    const lights = faceted(
-      mergeGeometries([
-        new THREE.BoxGeometry(0.32, 0.14, 0.05).translate(0.6, 0.72, 2.06),
-        new THREE.BoxGeometry(0.32, 0.14, 0.05).translate(-0.6, 0.72, 2.06),
-      ]),
-    );
-    return { body, glass, wheels, lights };
-  }, []);
-}
-
-function Cars({ cars }: { cars: PlacedProp[] }) {
-  const g = useCarGeometries();
-  const body = useRef<THREE.InstancedMesh>(null);
-  const glass = useRef<THREE.InstancedMesh>(null);
-  const wheels = useRef<THREE.InstancedMesh>(null);
-  const lights = useRef<THREE.InstancedMesh>(null);
+/** Parked cars of one body style, instanced: one draw per material. */
+function ParkedOfBody({ body, cars }: { body: CarBody; cars: PlacedProp[] }) {
+  const g = carGeometry(body);
+  const m = carMaterials();
+  const paint = useMemo(() => paintMaterial(), []);
+  const refs = { paint: useRef<THREE.InstancedMesh>(null), glass: useRef<THREE.InstancedMesh>(null), trim: useRef<THREE.InstancedMesh>(null), chrome: useRef<THREE.InstancedMesh>(null), tyres: useRef<THREE.InstancedMesh>(null), rims: useRef<THREE.InstancedMesh>(null), head: useRef<THREE.InstancedMesh>(null), tail: useRef<THREE.InstancedMesh>(null) };
   const colorOf = useMemo(() => (p: PlacedProp) => CAR_COLORS[Math.floor(p.variant * CAR_COLORS.length)]!, []);
-  useInstances(body, cars, colorOf);
-  useInstances(glass, cars);
-  useInstances(wheels, cars);
-  useInstances(lights, cars);
-  if (cars.length === 0) return null;
+  useInstances(refs.paint, cars, colorOf);
+  for (const k of ['glass', 'trim', 'chrome', 'tyres', 'rims', 'head', 'tail'] as const) useInstances(refs[k], cars);
+  const n = cars.length;
   return (
     <group>
-      <instancedMesh ref={body} args={[g.body, undefined, cars.length]} castShadow receiveShadow>
-        <meshStandardMaterial roughness={0.35} metalness={0.4} />
-      </instancedMesh>
-      <instancedMesh ref={glass} args={[g.glass, undefined, cars.length]}>
-        <meshStandardMaterial color="#25313d" roughness={0.25} metalness={0.5} />
-      </instancedMesh>
-      <instancedMesh ref={wheels} args={[g.wheels, undefined, cars.length]} castShadow>
-        <meshStandardMaterial color="#1b1c1f" roughness={0.8} />
-      </instancedMesh>
-      <instancedMesh ref={lights} args={[g.lights, undefined, cars.length]}>
+      <instancedMesh ref={refs.paint} args={[g.paint, paint, n]} castShadow receiveShadow />
+      <instancedMesh ref={refs.glass} args={[g.glass, m.glass, n]} />
+      <instancedMesh ref={refs.trim} args={[g.trim, m.trim, n]} />
+      <instancedMesh ref={refs.chrome} args={[g.chrome, m.chrome, n]} />
+      <instancedMesh ref={refs.tyres} args={[g.wheels.tyres, m.tyre, n]} castShadow />
+      <instancedMesh ref={refs.rims} args={[g.wheels.rims, m.chrome, n]} />
+      <instancedMesh ref={refs.head} args={[g.headlights, undefined, n]}>
         <meshStandardMaterial color="#f5f0dc" roughness={0.3} />
       </instancedMesh>
+      <instancedMesh ref={refs.tail} args={[g.taillights, m.tail, n]} />
+    </group>
+  );
+}
+
+/** Parked cars along the streets: a mix of sedans, small cars, wagons, vans and pick-ups. */
+function Cars({ cars }: { cars: PlacedProp[] }) {
+  const byBody = useMemo(() => {
+    const out = new Map<CarBody, PlacedProp[]>();
+    for (const c of cars) {
+      // a second roll from the same variant, so the colour and the body don't line up
+      const body = bodyRoll((c.variant * 7.31) % 1);
+      if (!out.has(body)) out.set(body, []);
+      out.get(body)!.push(c);
+    }
+    return [...out.entries()];
+  }, [cars]);
+  return (
+    <group>
+      {byBody.map(([body, list]) => (
+        <ParkedOfBody key={body} body={body} cars={list} />
+      ))}
     </group>
   );
 }

@@ -7,7 +7,7 @@ import { clockText, hourAt } from '../../../../game/world/dayNight';
 export interface MinimapMarker {
   x: number;
   z: number;
-  kind: 'drop' | 'porssi' | 'player';
+  kind: 'drop' | 'porssi' | 'player' | 'police' | 'car';
 }
 
 /** Views to cycle through by clicking the map: metres from the centre to the edge. */
@@ -157,6 +157,20 @@ export function Minimap({ world, positionRef, controlRef, markersRef, clockRef }
           g.arc(at[0], at[1], 3.2, 0, Math.PI * 2);
           g.fill();
           g.stroke();
+        } else if (m.kind === 'police') {
+          // flashing blue and red
+          g.fillStyle = Math.floor(t * 4) % 2 ? '#2f6bff' : '#ff3b3b';
+          g.strokeStyle = '#ffffff';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.arc(at[0], at[1], 4.5, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        } else if (m.kind === 'car') {
+          g.font = '13px system-ui, sans-serif';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText('🚗', at[0], at[1]);
         } else if (m.kind === 'drop') {
           const pulse = 7 + Math.sin(t * 5) * 2;
           g.fillStyle = '#ff8a1f55';

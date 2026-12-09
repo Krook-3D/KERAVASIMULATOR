@@ -191,7 +191,7 @@ Oma käyrä (ei RuneScapen taulukkoa): kumulatiivinen XP tasolle `L` on
 xpForLevel(L) = 50 · (L − 1) · (L + 2) / 2   →   L1: 0, L2: 100, L3: 250, L4: 450, L5: 700, L10: 2700, L20: 10450
 ```
 
-Sama kaava character levelille ja skilleille, maksimi aluksi 50. Käyrää on helppo säätää yhdestä paikasta (`src/game/xp/`).
+Sama kaava character levelille ja skilleille, maksimi 99 (L50: 63 700 XP, L99: 247 450 XP). Käyrää on helppo säätää yhdestä paikasta (`src/game/xp/`).
 
 ## 6. UI-rakenne
 
@@ -403,4 +403,24 @@ Kaikki äänet syntetisoidaan Web Audio API:lla (oskillaattorit, suodatettu kohi
 - `ambience.ts`: tuuli, liikenne, linnut päivällä, sirkat yöllä, sisätilojen ilmanvaihto, uimahallin vesi, junan jyrinä etäisyyden mukaan, paistinpannun ja spraypurkin loopit.
 - `index.ts`: `installAudio` (ääni avautuu ensimmäisestä klikkauksesta, napit naksahtavat, M mykistää), `soundForAction` (GameProviderin dispatch soittaa toiminnon äänen) ja `soundForProgress` (tasonnousun fanfaari).
 - Pelissä: `components/world/AudioDirector.tsx` (ympäristö ja juna, useFrame 10 Hz) ja `systems/useSoundscape.ts` (ovet, ilmoitukset, treenit, kokkaus, graffitit, rakentaminen, pakot, pudotukset, bussi, chat). Askeleet tulevat `PlayerCharacter`ista kävelyvaiheen mukaan, alusta riippuu tilasta.
+
+### Autot (`src/game/vehicle/cars.ts`)
+- Kolme mallia (`CAR_MODELS`): hinta, huippunopeus, kiihtyvyys ja ohjautuvuus. Fysiikka on yksinkertainen polkupyörämalli `stepCar`, joka törmää seiniin ja rataan ja palauttaa iskunopeuden (`crashHurt` → HP).
+- Oma auto tallentuu: `Player.car {model, color, x, z, yaw}`; toiminnot `buyCar`, `sellCar` (50 %), `parkCar`.
+- Pelissä: `systems/useDriving.ts` (Keravan Autotori Motonetin pihalla, kyytiin E, pois E, kolarit), `components/world/DrivableCar.tsx` (ajo useFramessa, kamera kääntyy auton taakse, moottorin ääni `setEngine`), `CarLot.tsx` ja nopeusmittari `.speedo`.
+- Korimallit: `components/world/vehicles/carBodies.ts` (`CarBody` = sedan, hatch, wagon, van, pickup). Jokaisella mallilla on oma `SPECS`-rivi (pituus, akselit, pyörän koko, siluetti, ikkunat); kori on pyöristetty ExtrudeGeometry, johon pyöränkaaret piirretään ääriviivaan. Geometria välimuistissa per malli. Maali on `MeshPhysicalMaterial` (metalli + clearcoat), joka heijastaa `Atmosphere`n `<Environment>`-taivasta. `vehicles/CarMesh.tsx` piirtää yhden auton; `motionRef {speed, steer}` pyörittää pyöriä, kääntää etupyöriä ja kallistaa koria. Liikenteen mallit arpoo `bodyRoll` (`traffic.ts`), parkkiautot instansoidaan malleittain (`StreetProps`), ja varastettu auto pitää korinsa.
+- Liikenne ja poliisi: `game/vehicle/traffic.ts` (puhtaat säännöt: kaistat tieverkosta `buildLanes`, `stepTraffic`, `clearDistance`, `stopChance`, `chaseTick`, vakiot `POLICE_SIGHT`, `ESCAPE_DIST` jne., testit `traffic.test.ts`). `components/world/TrafficLayer.tsx` liikuttaa ja piirtää autot; perässä olevat partiot ajavat `stepCar`-fysiikalla sinua kohti. `systems/useTraffic.ts` hoitaa varastamisen (🔑-spotti seisovan auton vieressä), pysäytykset (partio näkyvissä, rulla 4 s välein, 45 s cooldown), takaa-ajon (karistat 130 m / 8 s) ja kiinnijäämisen (mash, epäonnistuminen → putka syy `traffic`). Varastettu auto on `useDriving`in `ride: 'stolen'` eikä tallennu. Debug: `__keravaTraffic.cars() / hold() / stop() / chase() / mode()`.
+
+## Kalastus ja säteily
+
+- Säännöt: `src/game/fishing/fish.ts` (kalalista `FISH`, `rollCatch`, `escapeChance`, `biteWait`/`biteWindow`, vavat `RODS`, kalapaikat `placeFishingSpots` joen varrelle, säteily `radiationTick`). Testit `fish.test.ts`.
+- Kalat ovat tavaroita (`data/items.ts` luo ne `FISH`-listasta, `RIVER_CATCH` pitää ne pois lootista ja pudotuksista). `ItemDef.effects.radiation` ja `Player.radiation` (0–100); `eatItem` ja `adjustStats { radiation }`.
+- Pelissä: `systems/useFishing.ts` (spotit, heitto → odotus → nykäisy → isku, säteilyn tikitys 6 s välein), `FishingLayer.tsx` (vapa, siima, koho, tehtaan putki), `hud/FishingHud.tsx`. Pelaajan asento ja suunta: `PlayerCharacter`in `activity`-prop.
+- Debug: `__keravaFishing.spots() / phase() / biteNow()`.
+
+## Ahjon ajoitussparrit
+
+- Säännöt: `game/gym/drills.ts` (`TIMED_DRILLS`, `ROUND`, `promptWindow`, `arrowOf`, `roundResult`). Säkkitreeni on yhä 6 s ajastin.
+- `systems/useTraining.ts` ajaa erän: nuoli → ikkuna → `answer(ok)` → tauko `ROUND.gap` → seuraava; lopuksi `finishRound`. `FightActive` kantaa `prompt`, `last`, `hits`, `done`, `total`.
+- Animaatio: `Bout` (`interiors/FightGymInterior.tsx`) liikuttaa molempia ottelijoita samassa useFramessa `last`-tapahtuman mukaan. HUD: `hud/BoutHud.tsx`.
 

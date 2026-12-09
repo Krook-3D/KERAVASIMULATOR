@@ -1,4 +1,5 @@
 import type { ItemDef, Rarity } from '../types/game';
+import { FISH } from '../game/fishing/fish';
 
 /**
  * Item catalogue. Everything is fictional or generic; brand-like names are
@@ -126,7 +127,29 @@ const defs: Record<string, Def> = {
   lahijunasieni: { name: 'Lähijunasieni', description: 'Kuivattuja "sieniä" rasiassa. Fiktiivinen katukama.', category: 'drug', value: 0, rarity: 'rare', stackable: true, harm: 3, icon: '🍄' },
   feikkipussi: { name: 'Feikkipussi', description: 'Oreganoa ja talkkia. Sinua huijattiin.', category: 'misc', value: 0, rarity: 'common', stackable: true, icon: '🫙' },
   oljy: { name: 'Moottoriöljy', description: 'Litra 5W-30.', category: 'material', value: 4, rarity: 'common', stackable: true, price: 12, icon: '🛢️' },
+
+  // ---- fishing (Motonet sells the rods; the catch comes from game/fishing/fish.ts)
+  onkivapa: { name: 'Onkivapa', description: 'Bambuvapa, koho ja koukku. Kalastukseen Keravanjoella.', category: 'tool', value: 8, rarity: 'common', hands: 1, price: 25, icon: '🎣' },
+  heittovapa: { name: 'Heittovapa', description: 'Hiilikuituvapa ja kunnon kela. Kala syö nopeammin eikä pääse irti yhtä helposti.', category: 'tool', value: 50, rarity: 'uncommon', hands: 1, price: 120, icon: '🎣' },
+  ...Object.fromEntries(
+    FISH.map((f): [string, Def] => [
+      f.id,
+      {
+        name: f.name,
+        description: f.kind === 'mutant' ? `${f.description} ☢️ Radioaktiivinen: syöminen vie HP:ta ja nostaa säteilyä.` : f.description,
+        category: f.kind === 'junk' ? 'misc' : 'food',
+        value: f.value,
+        rarity: f.rarity,
+        stackable: true,
+        icon: f.icon,
+        ...(f.effects ? { effects: f.effects } : {}),
+      },
+    ]),
+  ),
 };
+
+/** Ids of everything that comes out of the river (kept out of loot and drops). */
+export const RIVER_CATCH = new Set(FISH.map((f) => f.id));
 
 export const ITEMS: Record<string, ItemDef> = Object.fromEntries(Object.entries(defs).map(([id, d]) => [id, { id, stackable: false, ...d }]));
 
@@ -139,9 +162,9 @@ export const RARITY_COLORS: Record<Rarity, string> = { common: '#c8ccd2', uncomm
 /** Items that can turn up lying around the map, weighted by rarity. */
 /** Found only in package drops, never lying around. */
 export const DROP_ONLY = new Set(['kultasorkkarauta', 'kultanokka']);
-export const WORLD_LOOT = Object.values(ITEMS).filter((i) => i.category !== 'quest' && i.category !== 'food' && i.category !== 'drug' && !i.price && i.id !== 'oljy' && i.id !== 'feikkipussi' && !DROP_ONLY.has(i.id));
+export const WORLD_LOOT = Object.values(ITEMS).filter((i) => i.category !== 'quest' && i.category !== 'food' && i.category !== 'drug' && !i.price && i.id !== 'oljy' && i.id !== 'feikkipussi' && !DROP_ONLY.has(i.id) && !RIVER_CATCH.has(i.id));
 /** What a package drop can hold: every legendary item. */
-export const DROP_POOL = Object.values(ITEMS).filter((i) => i.rarity === 'legendary' && i.category !== 'quest').map((i) => i.id);
+export const DROP_POOL = Object.values(ITEMS).filter((i) => i.rarity === 'legendary' && i.category !== 'quest' && !RIVER_CATCH.has(i.id)).map((i) => i.id);
 export const RARITY_WEIGHT: Record<Rarity, number> = { common: 60, uncommon: 26, rare: 10, epic: 3.4, legendary: 0.6 };
 
 /** Paint colour of each spray can. */

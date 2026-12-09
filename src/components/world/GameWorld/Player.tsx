@@ -41,6 +41,7 @@ export function Player(props: {
   onSteerStart: () => void;
   onSteerEnd: (p: WorldXZ) => void;
   onLockChange: (locked: boolean) => void;
+  activity?: { face: WorldXZ; pose: 'fish' } | null;
 }) {
   const { route, positionRef } = props;
   const target = route[0] ?? null;
@@ -63,6 +64,7 @@ export function Player(props: {
         canSteer={props.canSteer}
         onSteerStart={props.onSteerStart}
         onSteerEnd={props.onSteerEnd}
+        activity={props.activity}
       />
       <KarmaAura karma={props.karma} followRef={positionRef} visible={props.auraVisible} />
       {target && <ClickMarker point={route[route.length - 1] ?? target} y={props.markerY} />}
