@@ -10,7 +10,7 @@ import { lngLatToWorld } from '../../../game/world/projection';
 import { placeStreetProps } from '../../../game/world/streetProps';
 import { PropCollider } from '../../../game/world/propCollider';
 import { placeBlock, placeBlockAt, placePrisma } from '../../../game/world/prisma';
-import { findSavioStation } from '../../../game/world/savio';
+import { findSavioStation, SAVIO_TRAVEL_ENABLED } from '../../../game/world/savio';
 import { SITES } from '../../../game/world/sites';
 import { placeBusStops, type BusStop } from '../../../game/world/transit';
 import { BuildingCollider } from '../../../game/world/collision';
@@ -192,14 +192,14 @@ export function useWorldSetup(scene: SceneId) {
         { id: 'ahjo', name: 'Ahjo', near: [420, 60] },
         { id: 'talma', name: 'Talma', near: [1450, -860] },
         { id: 'vankila', name: 'Vankilan risteys', near: [PRISON_AT[0], PRISON_AT[1] + 45] },
-        ...(placed ? [{ id: 'savio', name: 'Savio', near: [placed.savio.wait[0] + placed.savio.side[0] * 40, placed.savio.wait[1] + placed.savio.side[1] * 40] as WorldXZ }] : []),
+        ...(placed && SAVIO_TRAVEL_ENABLED ? [{ id: 'savio', name: 'Savio', near: [placed.savio.wait[0] + placed.savio.side[0] * 40, placed.savio.wait[1] + placed.savio.side[1] * 40] as WorldXZ }] : []),
       ],
       world.roads,
     );
   }, [world, doors, layout, placed]);
 
   const trainStops = useMemo((): TrainStop[] => {
-    if (!layout || !placed) return [];
+    if (!layout || !placed || !SAVIO_TRAVEL_ENABLED) return [];
     return [
       { id: 'kerava', name: 'Kerava', at: toWorld(layout, [-24, 6]) },
       { id: 'savio', name: 'Savio', at: placed.savio.wait },

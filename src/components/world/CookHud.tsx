@@ -48,7 +48,7 @@ export function CookHud({ name, level, inventory, cooking, onCook, onClose }: {
         </div>
       )}
       <div className="gym-hud__actions">
-        <span className="muted">Raaka-aineet: Prisma ja Alepa (osta tai varasta)</span>
+        <span className="muted">Raaka-aineet: Prisma (osta tai varasta)</span>
         <button type="button" className="btn btn--ghost btn--small" onClick={onClose}>Sulje</button>
       </div>
     </div>

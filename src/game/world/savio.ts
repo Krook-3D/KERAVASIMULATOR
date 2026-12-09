@@ -45,3 +45,9 @@ export function findSavioStation(world: WorldData): SavioStation {
   if (side[0] < 0) side = [-side[0], -side[1]]; // east side
   return { centre: best.q, dir, side, wait: [best.q[0] + side[0] * 7.5, best.q[1] + side[1] * 7.5] };
 }
+
+/**
+ * The local train Kerava <-> Savio and the Savio bus stop. Off for now: the map
+ * has no real Savio, and the work goes into Kerava station's surroundings first.
+ */
+export const SAVIO_TRAVEL_ENABLED = false;
