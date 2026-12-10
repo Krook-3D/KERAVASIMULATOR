@@ -7,6 +7,8 @@ import { carGeometry, carMaterials, paintMaterial, type CarBody } from './carBod
 export interface CarMotion {
   speed: number;
   steer: number;
+  /** Sideways slide (rad), from the driving physics: the body leans harder into a drift. */
+  slip?: number;
 }
 
 /**
@@ -26,7 +28,7 @@ export function CarMesh({ color, body = 'sedan', lightsRef, motionRef }: {
   const shell = useRef<THREE.Group>(null);
   const spin = useRef<(THREE.Group | null)[]>([]);
   const steerG = useRef<(THREE.Group | null)[]>([]);
-  const roll = useRef(0), pitch = useRef(0), lastSpeed = useRef(0), angle = useRef(0);
+  const roll = useRef(0), pitch = useRef(0), lastSpeed = useRef(0), angle = useRef(0), bob = useRef(0);
 
   useFrame((_, dtRaw) => {
     const mo = motionRef?.current;
@@ -38,11 +40,15 @@ export function CarMesh({ color, body = 'sedan', lightsRef, motionRef }: {
     // lean out of corners, nose dips when braking and lifts when accelerating
     const acc = dt > 0 ? (mo.speed - lastSpeed.current) / dt : 0;
     lastSpeed.current = mo.speed;
-    const wantRoll = THREE.MathUtils.clamp(-mo.steer * Math.abs(mo.speed) * 0.006, -0.05, 0.05);
+    const wantRoll = THREE.MathUtils.clamp(-mo.steer * Math.abs(mo.speed) * 0.006 + (mo.slip ?? 0) * Math.min(1, Math.abs(mo.speed) / 10) * 0.07, -0.075, 0.075);
     const wantPitch = THREE.MathUtils.clamp(-acc * 0.006, -0.035, 0.035);
     roll.current += (wantRoll - roll.current) * Math.min(1, dt * 5);
     pitch.current += (wantPitch - pitch.current) * Math.min(1, dt * 5);
-    if (shell.current) shell.current.rotation.set(pitch.current, 0, roll.current);
+    bob.current += dt * (4 + Math.abs(mo.speed) * 0.9);
+    if (shell.current) {
+      shell.current.rotation.set(pitch.current, 0, roll.current);
+      shell.current.position.y = 0.02 + Math.sin(bob.current) * Math.min(0.012, Math.abs(mo.speed) * 0.0012);
+    }
   });
 
   return (

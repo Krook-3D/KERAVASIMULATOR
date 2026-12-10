@@ -7,7 +7,7 @@
  */
 import type { WorldXZ } from '../world/projection';
 import type { Road } from '../world/worldData';
-import { ROAD_WIDTH } from '../world/worldData';
+import { ROAD_WIDTH, type RoadKind } from '../world/worldData';
 
 export interface Lane {
   points: WorldXZ[];
@@ -28,14 +28,31 @@ const LINK_DIST = 9;
  */
 export function buildLanes(roads: Road[], cut: (p: WorldXZ) => boolean = () => false): Lane[] {
   const lanes: Lane[] = [];
-  for (const r of roads) {
-    if (r.kind !== 'major' && r.kind !== 'street') continue;
+  const drivable = roads.filter((r) => r.kind === 'major' || r.kind === 'street');
+  // OSM junctions are shared nodes, often in the middle of a way: split there,
+  // or cars only find the other road at its ends and turn round at every T-junction
+  const key = (p: WorldXZ) => `${Math.round(p[0] * 10)},${Math.round(p[1] * 10)}`;
+  const uses = new Map<string, number>();
+  for (const r of drivable) for (const k of new Set(r.points.map(key))) uses.set(k, (uses.get(k) ?? 0) + 1);
+  const pieces: { points: WorldXZ[]; kind: RoadKind }[] = [];
+  for (const r of drivable) {
+    let cur: WorldXZ[] = [r.points[0]!];
+    for (let i = 1; i < r.points.length; i++) {
+      cur.push(r.points[i]!);
+      if (i < r.points.length - 1 && (uses.get(key(r.points[i]!)) ?? 0) > 1) {
+        pieces.push({ points: cur, kind: r.kind });
+        cur = [r.points[i]!];
+      }
+    }
+    pieces.push({ points: cur, kind: r.kind });
+  }
+  for (const r of pieces) {
     let run: WorldXZ[] = [];
     const flush = () => {
       if (run.length >= 2) {
         const cum = [0];
         for (let i = 1; i < run.length; i++) cum.push(cum[i - 1]! + Math.hypot(run[i]![0] - run[i - 1]![0], run[i]![1] - run[i - 1]![1]));
-        if (cum[cum.length - 1]! > 25) lanes.push({ points: run, cum, length: cum[cum.length - 1]!, width: ROAD_WIDTH[r.kind], links: [[], []] });
+        if (cum[cum.length - 1]! > 6) lanes.push({ points: run, cum, length: cum[cum.length - 1]!, width: ROAD_WIDTH[r.kind], links: [[], []] });
       }
       run = [];
     };
@@ -159,8 +176,24 @@ export function stepTraffic(c: TrafficCar, lanes: Lane[], dt: number, clearAhead
   if (s < 0 || s > l.length) {
     const end = s > l.length ? 1 : 0;
     const links = l.links[end];
-    if (links.length && rng() < 0.9) {
-      const [j, e] = links[Math.floor(rng() * links.length)]!;
+    // carry on mostly straight, sometimes turn, never straight back where we came from
+    const here = lanePoint(l, end ? l.length : 0, dir, 0);
+    const fx = Math.sin(here.yaw), fz = Math.cos(here.yaw);
+    const options = links
+      .map(([j, e]) => {
+        const nl = lanes[j]!;
+        const q = lanePoint(nl, e === 0 ? Math.min(8, nl.length) : nl.length - Math.min(8, nl.length), e === 0 ? 1 : -1, 0);
+        const st = lanePoint(nl, e === 0 ? 0 : nl.length, e === 0 ? 1 : -1, 0);
+        const vx = q.x - st.x, vz = q.z - st.z, vl = Math.hypot(vx, vz) || 1;
+        const dot = (vx * fx + vz * fz) / vl;
+        return { j, e, w: dot < -0.5 ? 0 : 0.3 + Math.max(0, dot) * 1.2 };
+      })
+      .filter((o) => o.w > 0);
+    if (options.length) {
+      let r = rng() * options.reduce((a, o) => a + o.w, 0);
+      let pick = options[0]!;
+      for (const o of options) if ((r -= o.w) <= 0) { pick = o; break; }
+      const { j, e } = pick;
       lane = j;
       dir = e === 0 ? 1 : -1;
       s = e === 0 ? 0.5 : lanes[j]!.length - 0.5;
@@ -176,14 +209,25 @@ export function stepTraffic(c: TrafficCar, lanes: Lane[], dt: number, clearAhead
   // turn smoothly into the new heading
   let dy = p.yaw - c.yaw;
   dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-  return { ...c, lane, dir, s, speed, x: p.x, z: p.z, yaw: c.yaw + dy * Math.min(1, dt * 8) };
+  // glide onto the new line (a lane change at a junction or a turn-round is a few metres sideways)
+  const gap = Math.hypot(p.x - c.x, p.z - c.z);
+  const k = gap < 0.3 ? 1 : Math.min(1, ((speed * 1.25 + 2.5) * dt) / gap);
+  const x = c.x + (p.x - c.x) * k, z = c.z + (p.z - c.z) * k;
+  const turnRate = lane !== c.lane || dir !== c.dir || gap > 0.5 ? 3 : 8;
+  return { ...c, lane, dir, s, speed, x, z, yaw: c.yaw + Math.max(-3 * dt, Math.min(3 * dt, dy * Math.min(1, dt * turnRate))) };
 }
 
 /** Free distance in front of a car at (x, z) heading `yaw`, to the nearest of `others` inside a narrow cone. */
-export function clearDistance(x: number, z: number, yaw: number, others: { x: number; z: number }[], range = 18): number {
+export function clearDistance(x: number, z: number, yaw: number, others: { x: number; z: number; yaw?: number; speed?: number }[], range = 18): number {
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   let best = range;
+  // where each moving car is now and will be in a second: a car about to cross in front counts too
+  const pts: { x: number; z: number }[] = [];
   for (const o of others) {
+    pts.push(o);
+    if (o.yaw !== undefined && o.speed) pts.push({ x: o.x + Math.sin(o.yaw) * o.speed, z: o.z + Math.cos(o.yaw) * o.speed });
+  }
+  for (const o of pts) {
     const dx = o.x - x, dz = o.z - z;
     const along = dx * fx + dz * fz;
     if (along <= 0.5 || along >= best) continue;
@@ -205,14 +249,16 @@ export function stopChance(drugUnits: number, stolenCar: boolean, karma = 0): nu
 export const POLICE_SIGHT = 75;
 /** A theft is reported by a witness with this chance when no patrol saw it. */
 export const WITNESS_REPORT = 0.35;
-/** You shake off a chase by staying this far from every patrol for `ESCAPE_HOLD` seconds. */
-export const ESCAPE_DIST = 130;
-export const ESCAPE_HOLD = 8;
+/** You shake off a chase by staying this far from every patrol for `escapeHold` seconds. */
+export const ESCAPE_DIST = 90;
+export const ESCAPE_HOLD = 5;
+/** Seconds you must stay clear to escape: a little less with each Kyttien pakoilu level (never under 3). */
+export const escapeHold = (evasionLevel = 1) => Math.max(3, ESCAPE_HOLD - (evasionLevel - 1) * 0.03);
 /** A patrol this close while you are (nearly) stopped catches you. */
 export const CATCH_DIST = 5;
 
 /** Chase bookkeeping: seconds spent far away grow towards an escape, close calls reset them. */
-export function chaseTick(farFor: number, nearest: number, dt: number): { farFor: number; escaped: boolean } {
-  const f = nearest > ESCAPE_DIST ? farFor + dt : Math.max(0, farFor - dt * 2);
-  return { farFor: f, escaped: f >= ESCAPE_HOLD };
+export function chaseTick(farFor: number, nearest: number, dt: number, evasionLevel = 1): { farFor: number; escaped: boolean } {
+  const f = nearest > ESCAPE_DIST ? farFor + dt : Math.max(0, farFor - dt);
+  return { farFor: f, escaped: f >= escapeHold(evasionLevel) };
 }

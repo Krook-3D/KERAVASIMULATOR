@@ -54,7 +54,7 @@ export function GameMap({ w, clouds, xray, highQuality, cutscene, playerRef, clo
         w.trainStops.map((t) => (
           <Hotspot key={t.id} at={t.at} y={stationGroundHeight(layout, t.at, ground(t.at))} label="🚆 Lähijuna" onClick={() => onGroundClick(t.at)} />
         ))}
-      {busRun && <BusVehicle run={busRun} clockRef={clockRef} groundAt={(x, z) => terrain.surfaceAt(x, z)} />}
+      {busRun && <BusVehicle run={busRun} clockRef={clockRef} groundAt={(x, z) => terrain.groundAt(x, z)} />}
       {highQuality && <GroundDetail data={world} terrain={terrain} blocked={w.grassBlocked} playerRef={playerRef} />}
       <PrisonExterior at={PRISON_AT} yaw={0} ground={terrain.surfaceAt(PRISON_AT[0], PRISON_AT[1] + 8)} />
       {!cutscene &&

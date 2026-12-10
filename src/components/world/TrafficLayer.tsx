@@ -12,7 +12,8 @@ export interface PoliceMode {
   mode: 'stop' | 'chase' | null;
 }
 
-const POLICE_MODEL = { ...CAR_MODELS.farmari, top: 27, accel: 6.5, grip: 0.22 };
+/** Patrol cars: a bit quicker than the farmari, slower than the tuunattu, and they corner worse than you. */
+const POLICE_MODEL = { ...CAR_MODELS.farmari, top: 24, accel: 5.4, grip: 0.15 };
 
 /** Police livery: blue side stripe, roof light bar that flashes while they are after you. */
 function PoliceExtras({ barRef }: { barRef: (m: THREE.MeshStandardMaterial | null, side: number) => void }) {

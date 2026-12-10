@@ -276,7 +276,7 @@ export function useTraffic(ctx: GameCtx, w: WorldSetup, drive: Drive, toPutka: (
       if (pol.mode === 'chase') {
         const chasers = near.filter((o) => pol.pursuers.has(o.c.id));
         const nearest = chasers[0]?.d ?? Infinity;
-        const r = chaseTick(st.farFor, nearest, dt);
+        const r = chaseTick(st.farFor, nearest, dt, levelFromXp(player?.skills.evasion?.xp ?? 0));
         st.farFor = r.farFor;
         if (r.escaped) {
           endPolice();

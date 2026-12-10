@@ -29,6 +29,15 @@ export interface Crossing {
   road: RoadKind;
   /** Ground height at the tracks (set by the terrain); the road sits at base + lift there. */
   base: number;
+  /** The kind came from OSM bridge/tunnel tags (not guessed from the road class). */
+  tagged?: boolean;
+  /**
+   * A side street joining a bridge ramp (or underpass ramp) part way up: it
+   * ramps from the main road's height at the junction (`at`, s = 0) down to
+   * its own ground along +dir; behind the junction (s < 0) it is flat for
+   * `back` metres, across the main road, and nothing beyond.
+   */
+  back?: number;
 }
 
 /** Road deck height above the rails on a bridge, and road depth in an underpass. */
@@ -113,15 +122,107 @@ export function findCrossings(world: Pick<WorldData, 'roads'>, opts: CrossingOpt
         lift: kind === 'over' ? BRIDGE_LIFT : kind === 'under' ? (road.kind === 'path' ? UNDERPASS_DEPTH * 0.6 : UNDERPASS_DEPTH) : 0,
         road: road.kind,
         base: 0,
+        tagged: !!road.level || railUnder || railOver,
       });
       i = j + 1;
+    }
+  }
+  return mergeParallel(out);
+}
+
+/** Crossings this close (centre to centre) and this parallel are one structure. */
+const MERGE_DIST = 22;
+const RANK: Record<RoadKind, number> = { major: 3, street: 2, path: 1, rail: 0, river: 0 };
+
+/**
+ * OSM maps sidewalks and cycle paths as their own ways beside the road, so one
+ * bridge (or underpass) turns up as two or three parallel crossings a few metres
+ * apart, each with its own ramps and walls. Fold those into the biggest road's
+ * crossing and widen it to cover them.
+ */
+export function mergeParallel(list: Crossing[]): Crossing[] {
+  const order = list.map((_, i) => i).sort((a, b) => RANK[list[b]!.road] - RANK[list[a]!.road] || list[b]!.halfWidth - list[a]!.halfWidth);
+  const kept: (Crossing & { idx: number })[] = [];
+  for (const i of order) {
+    const c = list[i]!;
+    const host = c.kind === 'end' ? undefined : kept.find((k) => {
+      // a guessed sidewalk underpass beside a road bridge is just the bridge's sidewalk
+      if (k.kind !== c.kind && c.tagged) return false;
+      if (Math.hypot(k.at[0] - c.at[0], k.at[1] - c.at[1]) > MERGE_DIST) return false;
+      return Math.abs(k.dir[0] * c.dir[0] + k.dir[1] * c.dir[1]) > 0.85;
+    });
+    if (!host) {
+      kept.push({ ...c, idx: i });
+      continue;
+    }
+    // widen the host symmetrically around its own centre line to reach the folded crossing's far edge
+    const [, d] = crossingLocal(host, c.at);
+    host.halfWidth = Math.max(host.halfWidth, Math.abs(d) + c.halfWidth);
+    host.span = Math.max(host.span, c.span);
+  }
+  // keep the original order (roads as listed)
+  return kept.sort((a, b) => a.idx - b.idx).map(({ idx: _, ...c }) => c);
+}
+
+/** How steep a side street's own ramp is (rise per metre). */
+const FEEDER_GRADE = 0.1;
+
+/**
+ * Side streets and paths that join a ramp part way up (or down): each gets a
+ * short ramp of its own from the main road's height at the junction to its own
+ * ground, instead of a cliff at the main road's wall. Call once the crossings
+ * know their base height.
+ */
+export function findFeeders(world: Pick<WorldData, 'roads'>, crossings: Crossing[]): Crossing[] {
+  const out: Crossing[] = [];
+  for (const c of crossings) {
+    if (c.kind === 'end' || c.back !== undefined) continue;
+    for (const road of world.roads) {
+      if (road.kind === 'rail' || road.kind === 'river') continue;
+      const pts = road.points;
+      for (let i = 0; i < pts.length; i++) {
+        const [s, d] = crossingLocal(c, pts[i]!);
+        if (Math.abs(s) <= c.span || Math.abs(s) >= c.span + c.ramp || Math.abs(d) > c.halfWidth + 1) continue;
+        const lift = c.lift * liftProfile(c, s);
+        if (Math.abs(lift) < 0.5) continue;
+        // leave the ramp along this road, each way that leaves the footprint
+        for (const step of [-1, 1]) {
+          const q = pts[i + step];
+          if (!q) continue;
+          const dir = unit(sub(q, pts[i]!));
+          if (Math.abs(dir[0] * c.dir[0] + dir[1] * c.dir[1]) > 0.7) continue; // runs along the ramp: part of it
+          const [qs, qd] = crossingLocal(c, q);
+          if (Math.abs(qd) <= c.halfWidth + 1 && Math.abs(qs) < c.span + c.ramp) continue;
+          const halfWidth = ROAD_WIDTH[road.kind] / 2 + (road.kind === 'path' ? 0.8 : SIDEWALK);
+          out.push({
+            kind: c.kind, at: pts[i]!, dir, railDir: c.railDir, halfWidth, span: 0,
+            ramp: Math.abs(lift) / FEEDER_GRADE * 1.6, lift, road: road.kind, base: c.base, back: c.halfWidth + 0.5,
+          });
+        }
+      }
     }
   }
   return out;
 }
 
+/** Is the wall on `side` (±1) of crossing c open at s, because a side street's ramp joins there? */
+export function inWallGap(c: Crossing, s: number, side: number, all: Crossing[]): boolean {
+  if (c.back !== undefined) return false;
+  const px = -c.dir[1], pz = c.dir[0];
+  for (const f of all) {
+    if (f.back === undefined) continue;
+    const [fs, fd] = crossingLocal(c, f.at);
+    if (Math.abs(fd) > c.halfWidth + 1.5) continue;
+    if (Math.sign(f.dir[0] * px + f.dir[1] * pz) !== side) continue;
+    const sin = Math.max(0.3, Math.abs(f.dir[0] * pz - f.dir[1] * px));
+    if (Math.abs(s - fs) < f.halfWidth / sin + 0.6) return true;
+  }
+  return false;
+}
+
 /** Ramp easing 0–1 along the road: full at the tracks, easing to 0 at the end of the ramp. */
 export function liftProfile(c: Crossing, s: number): number {
+  if (c.back !== undefined && s < 0) return s > -c.back ? 1 : 0;
   const a = Math.abs(s);
   if (a <= c.span) return 1;
   if (a >= c.span + c.ramp) return 0;
@@ -148,6 +249,24 @@ export function crossingLift(c: Crossing, p: WorldXZ, wide = c.kind === 'over'):
   if (side > fade) return 0;
   const lat = side <= 0 ? 1 : 1 - side / fade;
   return c.lift * liftProfile(c, s) * lat;
+}
+
+/** The road edge: where the parapets and retaining walls stand. */
+export const wallOffset = (c: Crossing) => c.halfWidth + 0.25;
+
+/**
+ * Height change for walking and road surfaces at p. Like crossingLift, but
+ * the walls are solid: beside an underpass you walk on the old ground (on top
+ * of the retaining wall), and beside a bridge deck you stay down by the tracks
+ * instead of being lifted onto the deck.
+ */
+export function walkLift(c: Crossing, p: WorldXZ): number {
+  if (c.kind === 'end') return 0;
+  const [s, d] = crossingLocal(c, p);
+  const beside = Math.abs(d) > wallOffset(c);
+  if (c.kind === 'under') return beside ? 0 : c.lift * liftProfile(c, s);
+  if (beside && Math.abs(s) < c.span) return 0;
+  return crossingLift(c, p, true);
 }
 
 /** The terrain grid (6 m) carves and raises wider than the road so its coarse mesh never pokes through the road. */

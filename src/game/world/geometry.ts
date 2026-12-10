@@ -4,7 +4,7 @@ import type { WorldXZ } from './projection';
 import { hash2 } from './random';
 import { ROAD_WIDTH, type Area, type Building, type Road, type RoadKind } from './worldData';
 import { densify, type Terrain } from './terrain';
-import { inEndGap, WIDE_FADE, WIDE_FULL } from './crossings';
+import { inEndGap, inWallGap, WIDE_FADE, WIDE_FULL } from './crossings';
 import { findJunctions, JunctionIndex } from './junctions';
 
 /**
@@ -41,6 +41,123 @@ function addColor(geo: THREE.BufferGeometry, hex: string, facade: number, top: n
   geo.setAttribute('aBase', new THREE.BufferAttribute(new Float32Array(count).fill(base), 1));
   geo.setAttribute('aFacade', new THREE.BufferAttribute(facadeArr, 1));
   geo.setAttribute('aTop', new THREE.BufferAttribute(topArr, 1));
+  const n = new Float32Array(count);
+  geo.setAttribute('aU', new THREE.BufferAttribute(n, 1));
+  geo.setAttribute('aLen', new THREE.BufferAttribute(n.slice(), 1));
+}
+
+/**
+ * Per-vertex wall coordinates for the window shader: `aU` metres along the
+ * wall from its start corner and `aLen` the wall's length, so windows sit in
+ * whole bays on every wall whatever its direction. (Roofs keep 0.)
+ */
+function addWallCoords(geo: THREE.BufferGeometry, footprint: WorldXZ[]) {
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const u = geo.getAttribute('aU') as THREE.BufferAttribute, len = geo.getAttribute('aLen') as THREE.BufferAttribute;
+  const edges = footprint.map((a, i) => {
+    const b = footprint[(i + 1) % footprint.length]!;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return { a, dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, l };
+  });
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    const ys = [pos.getY(t), pos.getY(t + 1), pos.getY(t + 2)];
+    if (Math.max(...ys) - Math.min(...ys) < 0.05) continue; // a roof or floor triangle
+    const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3, cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+    let best = edges[0]!, bd = Infinity;
+    for (const e of edges) {
+      const k = Math.max(0, Math.min(e.l, (cx - e.a[0]) * e.dx + (cz - e.a[1]) * e.dz));
+      const d = Math.hypot(e.a[0] + e.dx * k - cx, e.a[1] + e.dz * k - cz);
+      if (d < bd) (bd = d), (best = e);
+    }
+    for (let v = t; v < t + 3; v++) {
+      u.setX(v, (pos.getX(v) - best.a[0]) * best.dx + (pos.getZ(v) - best.a[1]) * best.dz);
+      len.setX(v, best.l);
+    }
+  }
+}
+
+/** Signed area (shoelace) of a footprint in x/z: tells which way its outline runs. */
+function signedArea(p: WorldXZ[]): number {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[i]!, r = p[(i + 1) % p.length]!;
+    a += q[0] * r[1] - r[0] * q[1];
+  }
+  return a / 2;
+}
+
+/** A box (w along `dir`, h, d across) centred at (x, y, z), non-indexed. */
+function orientedBoxGeo(x: number, y: number, z: number, w: number, h: number, d: number, dir: WorldXZ): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  g.rotateY(Math.atan2(-dir[1], dir[0]));
+  g.translate(x, y, z);
+  const n = g.toNonIndexed();
+  g.dispose();
+  return n;
+}
+
+const FLOOR_H = 3.1;
+/**
+ * Balconies on apartment blocks: a stack of solid-fronted balconies on the
+ * longest wall (and sometimes the one opposite), floor by floor, like the
+ * Finnish blocks of the 60s–80s.
+ */
+function balconies(b: Building, base: number, color: string, out: THREE.BufferGeometry[]) {
+  const fp = b.footprint;
+  if (b.height < 8.5 || b.height > 45 || fp.length < 4 || fp.length > 12) return;
+  const ccw = signedArea(fp) > 0;
+  const walls = fp.map((a, i) => {
+    const c = fp[(i + 1) % fp.length]!;
+    const l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    return { a, l, dir: [(c[0] - a[0]) / l, (c[1] - a[1]) / l] as WorldXZ };
+  }).filter((w) => w.l >= 14).sort((p, q) => q.l - p.l);
+  if (!walls.length) return;
+  const h = hash2(fp[0]![1], fp[0]![0]);
+  const picks = h < 0.55 ? walls.slice(0, 2) : walls.slice(0, 1);
+  const slab = new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.25).getStyle();
+  const front = h < 0.3 ? '#7f97a8' : h < 0.6 ? new THREE.Color(color).multiplyScalar(0.72).getStyle() : '#e9e4d8';
+  const floors = Math.floor((b.height - 1) / FLOOR_H);
+  for (const w of picks) {
+    // outward normal: to the right of travel for a clockwise outline (x east, z south)
+    const out1: WorldXZ = ccw ? [w.dir[1], -w.dir[0]] : [-w.dir[1], w.dir[0]];
+    const bays = Math.max(1, Math.floor(w.l / 7.5));
+    const step = w.l / bays;
+    for (let i = 0; i < bays; i++) {
+      if ((i + Math.floor(h * 10)) % 3 === 2) continue; // a stairwell bay without balconies
+      const along = step * (i + 0.5);
+      const cx = w.a[0] + w.dir[0] * along + out1[0] * 0.7, cz = w.a[1] + w.dir[1] * along + out1[1] * 0.7;
+      for (let f = 1; f < floors; f++) {
+        const y = base + 0.3 + f * FLOOR_H;
+        const g = orientedBoxGeo(cx, y + 0.55, cz, Math.min(4.6, step - 1.2), 1.1, 1.4, w.dir);
+        addColor(g, front, 4, b.height, base);
+        out.push(g);
+        const s2 = orientedBoxGeo(cx, y - 0.06, cz, Math.min(4.6, step - 1.2) + 0.1, 0.16, 1.5, w.dir);
+        addColor(s2, slab, 4, b.height, base);
+        out.push(s2);
+      }
+    }
+  }
+}
+
+/** A lift machine room / stair hood and a vent or two on a big flat roof. */
+function roofUnits(b: Building, base: number, color: string, out: THREE.BufferGeometry[]) {
+  const fp = b.footprint;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, cx = 0, cz = 0;
+  for (const [x, z] of fp) (minX = Math.min(minX, x)), (maxX = Math.max(maxX, x)), (minZ = Math.min(minZ, z)), (maxZ = Math.max(maxZ, z)), (cx += x), (cz += z);
+  cx /= fp.length;
+  cz /= fp.length;
+  if (maxX - minX < 10 || maxZ - minZ < 10 || b.height < 8) return;
+  const top = base + b.height;
+  const h = hash2(cx, cz);
+  const room = orientedBoxGeo(cx, top + 1.3, cz, 3.4 + h * 2, 2.6, 3.0, [1, 0]);
+  addColor(room, new THREE.Color(color).multiplyScalar(0.85).getStyle(), 2, b.height + 2.6, base);
+  out.push(room);
+  for (let k = 0; k < 2; k++) {
+    const vx = cx + (hash2(cx + k, cz) - 0.5) * (maxX - minX) * 0.5, vz = cz + (hash2(cz, cx + k) - 0.5) * (maxZ - minZ) * 0.5;
+    const vent = orientedBoxGeo(vx, top + 0.55, vz, 0.8, 1.1, 0.8, [1, 0]);
+    addColor(vent, '#8d9197', 2, b.height + 1, base);
+    out.push(vent);
+  }
 }
 
 /** Oriented bounding box from the longest edge, used for gable roofs. */
@@ -133,7 +250,12 @@ export function buildBuildingsGeometry(buildings: Building[], terrain: Terrain |
     if (flat !== walls) walls.dispose();
     const box = BIG_BOX[b.kind ?? ''];
     addColor(flat, box ?? color, box ? 3 : 1, b.height, base);
+    addWallCoords(flat, b.footprint);
     parts.push(flat);
+    if (!small && !box && b.kind !== 'train_station') {
+      balconies(b, base, color, parts);
+      roofUnits(b, base, color, parts);
+    }
 
     if (small) {
       const roof = gableRoof(b.footprint, b.height);
@@ -357,7 +479,8 @@ export function buildRoadLayers(roads: Road[], terrain: Terrain | null = null): 
       if (arm.kind !== 'major') addRibbon(markings, [at(d0 + 4.2, -arm.half + 0.3), at(d0 + 4.2, arm.half - 0.3)], 0.2, 0.09, 0, 0);
     }
   }
-  const d: Drape = terrain ? (x, z) => terrain.surfaceAt(x, z) : null;
+  // roads ride on whatever is higher, the exact ramp or the coarse ground mesh, so grass never shows through
+  const d: Drape = terrain ? (x, z) => terrain.groundAt(x, z) : null;
   const dr: Drape = terrain ? (x, z) => terrain.railAt(x, z) : null;
   return {
     sidewalk: toGeometry(sidewalk, d),
@@ -437,6 +560,49 @@ export function buildTerrainGeometry(t: Terrain): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- road–rail crossings
 
+/** Retaining walls are sampled this often along the road. */
+const WALL_STEP = 1.5;
+
+/** One cross-section of a wall: across the road from d0 to d1 (from the centre line), from lo up to hi. */
+interface Section { s: number; d0: number; d1: number; lo: number; hi: number }
+
+/**
+ * A solid wall through a run of cross-sections (a prism strip, flat-shaded),
+ * on one side (`side` ±1) of a crossing whose frame `at(s, d)` gives world x/z.
+ */
+function slab(secs: Section[], at: (s: number, d: number) => WorldXZ, side: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const corners = (q: Section) => {
+    const [ax, az] = at(q.s, side * q.d0), [bx, bz] = at(q.s, side * q.d1);
+    return [new THREE.Vector3(ax, q.lo, az), new THREE.Vector3(bx, q.lo, bz), new THREE.Vector3(bx, q.hi, bz), new THREE.Vector3(ax, q.hi, az)];
+  };
+  const centre = (vs: THREE.Vector3[]) => vs.reduce((m, v) => m.add(v), new THREE.Vector3()).multiplyScalar(1 / vs.length);
+  const n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  /** A quad a-b-c-d, wound so its front faces away from `inside`. */
+  const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, inside: THREE.Vector3) => {
+    n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+    const out = centre([a, b, c, d]).sub(inside);
+    const pts = n.dot(out) >= 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c];
+    for (const p of pts) pos.push(p.x, p.y, p.z);
+  };
+  const rings = secs.map(corners);
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r0 = rings[i]!, r1 = rings[i + 1]!;
+    const mid = centre([...r0, ...r1]);
+    for (let k = 0; k < 4; k++) quad(r0[k]!, r0[(k + 1) % 4]!, r1[(k + 1) % 4]!, r1[k]!, mid);
+  }
+  const first = rings[0]!, last = rings[rings.length - 1]!;
+  quad(first[0]!, first[1]!, first[2]!, first[3]!, centre(rings[1]!));
+  quad(last[0]!, last[1]!, last[2]!, last[3]!, centre(rings[rings.length - 2]!));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  const uv = new Float32Array((pos.length / 3) * 2);
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+
 /**
  * Concrete for the road–rail crossings: bridge decks, parapets and abutments,
  * the rail bridge over each underpass, and retaining walls along the ramps.
@@ -451,13 +617,14 @@ export function buildCrossingGeometry(terrain: Terrain): THREE.BufferGeometry | 
     g.translate(x, y, z);
     parts.push(g.index ? g.toNonIndexed() : g);
   };
-  const STEP = 5;
   for (const c of terrain.crossings) {
     if (c.kind === 'end') continue;
     const [ux, uz] = c.dir;
     const px = -uz, pz = ux;
     const at = (s: number, d: number): WorldXZ => [c.at[0] + ux * s + px * d, c.at[1] + uz * s + pz * d];
     const edge = c.halfWidth + 0.25;
+    // a side street's ramp is an earth embankment (terrain), no concrete
+    if (c.back !== undefined) continue;
     if (c.kind === 'over') {
       const deckTop = terrain.surfaceAt(c.at[0], c.at[1]);
       const len = c.span * 2 + 2;
@@ -487,27 +654,44 @@ export function buildCrossingGeometry(terrain: Terrain): THREE.BufferGeometry | 
         box(c.at[0] + rpx * off * side, top + 0.5, c.at[1] + rpz * off * side, 0.3, 1.0, across, c.railDir);
       }
     }
-    // retaining walls along the ramps (and the cut), where the road is well off the old ground
-    for (let s = -(c.span + c.ramp); s < c.span + c.ramp; s += STEP) {
-      if (c.kind === 'over' && Math.abs(s + STEP / 2) < c.span) continue;
-      const sm = s + STEP / 2;
-      for (const side of [-1, 1]) {
-        const [x, z] = at(sm, side * edge);
+    // retaining walls along the ramps (and the cut), where the road is well off the old ground:
+    // continuous slabs whose tops follow the ramp, not a staircase of blocks
+    const T = WIDE_FULL + WIDE_FADE;
+    for (const side of [-1, 1]) {
+      const walls: Section[] = [], rails: Section[] = [];
+      const flush = () => {
+        for (const run of [walls, rails]) {
+          if (run.length > 1) parts.push(slab(run, at, side));
+          run.length = 0;
+        }
+      };
+      for (let s = -(c.span + c.ramp); s <= c.span + c.ramp + 1e-6; s += WALL_STEP) {
+        if (c.kind === 'over' && Math.abs(s) < c.span) {
+          flush();
+          continue;
+        }
+        const [x, z] = at(s, side * (edge - 0.3));
         const road = terrain.surfaceAt(x, z);
         const old = terrain.railAt(x, z);
-        if (Math.abs(road - old) < 0.4) continue;
+        const diff = road - old;
+        if (Math.abs(diff) < 0.3 || inWallGap(c, s, side, terrain.crossings)) {
+          flush();
+          continue;
+        }
         if (c.kind === 'over') {
-          box(x, (Math.min(road, old) - 0.4 + road + 1.0) / 2, z, 0.35, road + 1.4 - Math.min(road, old), STEP + 0.05, c.dir);
+          walls.push({ s, d0: edge - 0.175, d1: edge + 0.175, lo: Math.min(road, old) - 0.4, hi: road + Math.min(1.0, diff * 2) });
         } else {
-          // a solid wall block from the road edge out over the carved ground (the coarse grid carves wider than the road)
-          const T = WIDE_FULL + WIDE_FADE;
-          const [bx, bz] = at(sm, side * (edge + T / 2 - 0.2));
-          const under = Math.abs(sm) < c.span + 1;
-          const hi = under ? old - 0.45 : Math.max(old, terrain.railAt(bx, bz)) + 0.35;
-          const lo = road - 0.4;
-          box(bx, (lo + hi) / 2, bz, T, hi - lo, STEP + 0.05, c.dir);
+          const [ox, oz] = at(s, side * (edge + T));
+          const under = Math.abs(s) < c.span + 1;
+          const top = under ? old - 0.45 : Math.max(old, terrain.railAt(ox, oz)) + 0.05;
+          walls.push({ s, d0: edge - 0.2, d1: edge + T - 0.2, lo: road - 0.4, hi: top });
+          if (under) {
+            if (rails.length > 1) parts.push(slab(rails, at, side));
+            rails.length = 0;
+          } else rails.push({ s, d0: edge - 0.2, d1: edge + 0.12, lo: top - 0.1, hi: top + Math.min(1.0, -diff * 2) });
         }
       }
+      flush();
     }
   }
   if (!parts.length) return null;

@@ -16,5 +16,5 @@ export function NPCLayer({ npcs, live, terrain, cutscene, clockRef, playerRef, t
   onTalk: (npc: Npc) => void;
 }) {
   if (cutscene || npcs.length === 0) return null;
-  return <Crowd npcs={npcs} live={live} clockRef={clockRef} groundAt={(x, z) => terrain.surfaceAt(x, z)} playerRef={playerRef} talkingId={talkingId} onTalk={onTalk} />;
+  return <Crowd npcs={npcs} live={live} clockRef={clockRef} groundAt={(x, z) => terrain.groundAt(x, z)} playerRef={playerRef} talkingId={talkingId} onTalk={onTalk} />;
 }

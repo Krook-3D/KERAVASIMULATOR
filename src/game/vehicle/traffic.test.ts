@@ -36,6 +36,30 @@ describe('street traffic', () => {
     expect(c.dir).toBe(1);
   });
 
+  it('splits roads at shared junction nodes, so a T-junction in mid-street links up', () => {
+    const t = buildLanes([road([[0, 0], [50, 0], [100, 0]]), road([[50, 0], [50, 80]])]);
+    expect(t).toHaveLength(3);
+    const stem = t.findIndex((l) => l.points[l.points.length - 1]![1] === 80);
+    expect(t[stem]!.links[0].length).toBe(2);
+  });
+
+  it('never turns straight back at a junction while another way goes on', () => {
+    const t = buildLanes([road([[0, 0], [50, 0]]), road([[50, 0], [100, 0]]), road([[50, 0], [50, 80]])]);
+    for (const r of [0, 0.3, 0.6, 0.99]) {
+      let c = spawnCar(t, 1, false, () => 0)!;
+      c = { ...c, lane: 0, s: 49, dir: 1, speed: 10 };
+      c = stepTraffic(c, t, 0.3, 18, () => r);
+      expect(c.lane).not.toBe(0);
+    }
+  });
+
+  it('glides through a lane change instead of jumping', () => {
+    let c = spawnCar(lanes, 1, false, () => 0)!;
+    c = { ...c, lane: 0, s: 99.9, dir: 1, speed: 10, ...lanePoint(lanes[0]!, 99.9, 1, lanes[0]!.width * 0.22) };
+    const n = stepTraffic(c, lanes, 0.1, 18, () => 0);
+    expect(Math.hypot(n.x - c.x, n.z - c.z)).toBeLessThan(1.6);
+  });
+
   it('brakes for whatever is in front', () => {
     expect(clearDistance(0, 0, Math.PI / 2, [{ x: 8, z: 0.5 }])).toBeCloseTo(5.8);
     expect(clearDistance(0, 0, Math.PI / 2, [{ x: 8, z: 5 }])).toBe(18);

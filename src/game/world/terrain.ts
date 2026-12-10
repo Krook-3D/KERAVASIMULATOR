@@ -3,7 +3,7 @@ import { landformHeight, landformsFor } from './landforms';
 import type { WorldXZ } from './projection';
 import { toLocal, type StationLayout } from './station';
 import { findSavioStation } from './savio';
-import { crossingLift, crossingReach, findCrossings, underBridge, type Crossing } from './crossings';
+import { crossingLift, crossingReach, findCrossings, findFeeders, underBridge, walkLift, type Crossing } from './crossings';
 import { ROAD_WIDTH, worldBounds, type Area, type Bounds, type ElevationGrid, type Road, type WorldData } from './worldData';
 
 /**
@@ -85,7 +85,7 @@ export class Terrain {
       if (c.kind === 'end') continue;
       const r = c.span + c.ramp + crossingReach(c);
       if (Math.abs(x - c.at[0]) > r || Math.abs(z - c.at[1]) > r) continue;
-      const l = crossingLift(c, [x, z]);
+      const l = walkLift(c, [x, z]);
       if (l === 0) continue;
       const w = l / c.lift;
       const t = v + (c.base + c.lift - v) * w;
@@ -93,6 +93,15 @@ export class Terrain {
       hit = true;
     }
     return hit ? v : this.sample(this.surface, x, z);
+  }
+
+  /**
+   * Where feet go: the walking surface, but never below the ground mesh you
+   * can see (the coarse grid can sit a little above the exact ramp profile
+   * beside a bridge approach, and you would sink into it).
+   */
+  groundAt(x: number, z: number): number {
+    return Math.max(this.surfaceAt(x, z), this.heightAt(x, z));
   }
 
   /** Height for rails (no road ramps or underpass cuts). */
@@ -354,12 +363,16 @@ export function createTerrain(world: WorldData, layout: StationLayout | null): T
   const walk = h.slice();
   for (const c of crossings) {
     if (c.kind === 'end') continue;
-    const reach = crossingReach(c);
-    const a: WorldXZ = [c.at[0] - c.dir[0] * (c.span + c.ramp), c.at[1] - c.dir[1] * (c.span + c.ramp)];
-    const e: WorldXZ = [c.at[0] + c.dir[0] * (c.span + c.ramp), c.at[1] + c.dir[1] * (c.span + c.ramp)];
     // the deck/road level follows the ground at the tracks
-    const base = sampleHeights(rail, g, c.at[0], c.at[1]);
-    c.base = base;
+    c.base = sampleHeights(rail, g, c.at[0], c.at[1]);
+  }
+  crossings.push(...findFeeders(world, crossings));
+  for (const c of crossings) {
+    if (c.kind === 'end') continue;
+    const reach = crossingReach(c);
+    const a: WorldXZ = c.back !== undefined ? [c.at[0] - c.dir[0] * c.back, c.at[1] - c.dir[1] * c.back] : [c.at[0] - c.dir[0] * (c.span + c.ramp), c.at[1] - c.dir[1] * (c.span + c.ramp)];
+    const e: WorldXZ = [c.at[0] + c.dir[0] * (c.span + c.ramp), c.at[1] + c.dir[1] * (c.span + c.ramp)];
+    const base = c.base;
     forNodesNearSegment(g, a, e, reach, (k) => {
       const p: WorldXZ = [minX + (k % cols) * step, minZ + Math.floor(k / cols) * step];
       const l = crossingLift(c, p, true);
@@ -368,11 +381,15 @@ export function createTerrain(world: WorldData, layout: StationLayout | null): T
       const target = base + c.lift;
       const w = l / c.lift;
       const v = rail[k]! + (target - rail[k]!) * w;
+      // The walking grid only gets the embankments beside a ramp: the road
+      // itself, the cut of an underpass (you walk on top of its walls) and the
+      // deck (you stay down by the tracks beside it) are exact in surfaceAt.
       if (c.kind === 'over') {
-        walk[k] = Math.max(walk[k]!, v);
-        if (!underBridge(c, p)) h[k] = Math.max(h[k]!, v);
+        if (!underBridge(c, p)) {
+          walk[k] = Math.max(walk[k]!, v);
+          h[k] = Math.max(h[k]!, v);
+        }
       } else {
-        walk[k] = Math.min(walk[k]!, v);
         h[k] = Math.min(h[k]!, v);
       }
     });

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Environment, Sky, Stars } from '@react-three/drei';
+import { SkyClouds } from './SkyClouds';
 import * as THREE from 'three';
 import { DAY_SECONDS, START_HOUR, hourAt, lightingAt, sunDirection } from '../../game/world/dayNight';
 import { NIGHT } from './nightState';
@@ -117,6 +118,7 @@ export function Atmosphere({ followRef, high, indoor = false, aerial = false, cl
   return (
     <>
       {indoor ? <color attach="background" args={['#101215']} /> : <SkyDome skyRef={sky} />}
+      {!indoor && <SkyClouds followRef={followRef} />}
       {!indoor && clockRef && (
         <group ref={stars} visible={false}>
           <Stars radius={1500} depth={300} count={3000} factor={40} saturation={0} fade speed={0.3} />

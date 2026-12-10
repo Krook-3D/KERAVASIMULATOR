@@ -17,7 +17,7 @@ import { CHECK_LEVEL, dealPrice, resolveDeal, scamChance } from './street/street
 import { BUILD_STAGES, placePlots, plotPrice, plotResale, plotSize, pricePerM2 } from './world/plots';
 import { escapeChance } from './street/escape';
 import { findJunctions } from './world/junctions';
-import { crossingLift, findCrossings } from './world/crossings';
+import { crossingLift, findCrossings, walkLift, wallOffset } from './world/crossings';
 import { ATTACK_MAX, ATTACK_MIN, freshMood, provoke } from './street/provoke';
 
 const fresh = (): GameState => ({ player: createPlayer('Testi') });
@@ -430,6 +430,17 @@ describe('road–rail crossings', () => {
     expect(crossingLift(cs[0]!, [-180, -300])).toBe(0);
     expect(crossingLift(cs[0]!, [0, -250])).toBe(0);
   });
+  it('a bridge mapped as road + two sidewalks is one wider crossing, with solid walls', () => {
+    const cs = findCrossings({
+      roads: [rail, { kind: 'path', points: [[-200, -307], [200, -307]] }, { kind: 'major', points: [[-200, -300], [200, -300]] }, { kind: 'path', points: [[-200, -293], [200, -293]] }],
+    });
+    expect(cs).toHaveLength(1);
+    expect(cs[0]!.road).toBe('major');
+    expect(wallOffset(cs[0]!)).toBeGreaterThan(8);
+    // on the deck you are up; beside the deck (by the tracks) you stay down
+    expect(walkLift(cs[0]!, [0, -300])).toBeGreaterThan(6);
+    expect(walkLift(cs[0]!, [5, -300 + wallOffset(cs[0]!) + 2])).toBe(0);
+  });
   it('OSM tags win, and parallel tracks make one crossing', () => {
     const rail2 = { kind: 'rail' as const, points: [[12, -500], [12, 500]] as [number, number][] };
     const cs = findCrossings({ roads: [rail, rail2, { kind: 'major', level: 'tunnel', points: [[-200, 200], [200, 200]] }] });
@@ -617,6 +628,16 @@ describe('cars', () => {
     let t = { x: 0, z: 0, yaw: 0, speed: 10, steer: 0 };
     for (let i = 0; i < 20; i++) t = stepCar(t, { throttle: 0.5, steer: 1 }, m, 0.05, () => false).state;
     expect(t.x).toBeLessThan(0);
+    // a handbrake turn at speed slides: the car travels off its nose, then grips again
+    let dr = { x: 0, z: 0, yaw: 0, speed: 18, steer: 0 } as import('./vehicle/cars').CarState;
+    for (let i = 0; i < 12; i++) dr = stepCar(dr, { throttle: 0, steer: 1, brake: true }, m, 0.05, () => false).state;
+    expect(Math.abs(dr.slip ?? 0)).toBeGreaterThan(0.2);
+    for (let i = 0; i < 40; i++) dr = stepCar(dr, { throttle: 0.4, steer: 0 }, m, 0.05, () => false).state;
+    expect(Math.abs(dr.slip ?? 0)).toBeLessThan(0.05);
+    // a glancing hit on a wall slides along it instead of stopping dead
+    const glance = stepCar({ x: 0, z: 0, yaw: 0.5, speed: 12, steer: 0 }, { throttle: 1, steer: 0 }, m, 0.1, (x) => x > 2.2);
+    expect(glance.state.speed).toBeGreaterThan(5);
+    expect(glance.state.z).toBeGreaterThan(0.5);
     // a wall ahead stops the car and reports the hit
     const hit = stepCar({ x: 0, z: 0, yaw: 0, speed: 15, steer: 0 }, { throttle: 1, steer: 0 }, m, 0.1, (_x, z) => z > 2.5);
     expect(hit.impact).toBeGreaterThan(14);
