@@ -6,11 +6,11 @@ import type { WorldXZ } from '../world/projection';
  * the floor at y = 0. Exits link to a door in the world or to another
  * interior's exit.
  */
-export type InteriorId = 'tunnel' | 'station' | 'prisma' | 'prison' | 'gym' | 'pool' | 'alepa' | 'barber' | 'police' | 'motonet' | 'krauta' | 'fightgym';
+export type InteriorId = 'tunnel' | 'station' | 'prisma' | 'prison' | 'gym' | 'pool' | 'alepa' | 'barber' | 'police' | 'motonet' | 'krauta' | 'fightgym' | 'home';
 export type SceneId = 'world' | InteriorId;
 
 /** Doors placed in the 3D town (positions are worked out at runtime). */
-export type WorldDoorId = 'tunnel-town' | 'tunnel-east' | 'station-platform' | 'station-town' | 'prisma' | 'prison-yard' | 'gym' | 'pool' | 'alepa' | 'barber' | 'police' | 'motonet' | 'krauta' | 'fightgym';
+export type WorldDoorId = 'tunnel-town' | 'tunnel-east' | 'station-platform' | 'station-town' | 'prisma' | 'prison-yard' | 'gym' | 'pool' | 'alepa' | 'barber' | 'police' | 'motonet' | 'krauta' | 'fightgym' | 'home';
 
 export interface Rect {
   minX: number;
@@ -353,7 +353,33 @@ const fightgym: InteriorDef = {
   exits: [{ id: 'main', at: [8, 8.4], spawn: [8, 6.6], yaw: Math.PI, label: 'Ulos', to: { scene: 'world', door: 'fightgym' } }],
 };
 
-export const INTERIORS: Record<InteriorId, InteriorDef> = { tunnel, station, prisma, prison, gym, pool, alepa, barber, police, motonet, krauta, fightgym };
+// ------------------------------------------------------------ your own home
+// One room for every house you build (furniture is stored per plot). The
+// door is in the middle of the south wall; places for the furniture round it.
+export const HOME_ROOM = R(-6, 6, -4.5, 4.5);
+export const HOME_WORKBENCH: WorldXZ = [-4.4, 2.6];
+/** Where each piece of furniture stands (its footprint) and where you stand to place it. */
+export const HOME_SLOTS: Record<import('../crafting/crafting').FurnitureSlot, { rect: Rect; use: WorldXZ }> = {
+  sanky: { rect: R(-6, -3.6, -4.5, -1.5), use: [-2.9, -2.8] },
+  takka: { rect: R(-0.9, 0.9, -4.5, -3.7), use: [0, -2.9] },
+  hylly: { rect: R(3.0, 5.6, -4.5, -4.0), use: [4.3, -3.2] },
+  keittio: { rect: R(5.2, 6, -1.6, 2.4), use: [4.2, 0.4] },
+  poyta: { rect: R(-2.4, -0.6, 0.4, 1.6), use: [-1.5, 2.5] },
+  istuin: { rect: R(1.3, 2.1, -2.0, -1.2), use: [2.6, -0.6] },
+  valo: { rect: R(0, 0, 0, 0), use: [0.4, 0.2] },
+};
+const home: InteriorDef = {
+  id: 'home',
+  name: 'Koti',
+  floor: HOME_ROOM,
+  solids: [
+    ...roomWalls(HOME_ROOM, 0.25, [['s', 0, 1.6]]),
+    R(-6, -5.2, 1.6, 3.6), // workbench
+  ],
+  exits: [{ id: 'main', at: [0, 4.3], spawn: [0, 3.2], yaw: Math.PI, label: 'Ulos pihalle', to: { scene: 'world', door: 'home' } }],
+};
+
+export const INTERIORS: Record<InteriorId, InteriorDef> = { tunnel, station, prisma, prison, gym, pool, alepa, barber, police, motonet, krauta, fightgym, home };
 
 export const inRect = (r: Rect, [x, z]: WorldXZ, pad = 0) => x >= r.minX - pad && x <= r.maxX + pad && z >= r.minZ - pad && z <= r.maxZ + pad;
 

@@ -58,7 +58,7 @@ export const SHOPS: Partial<Record<InteriorId, ShopDef>> = {
     name: 'Motonet Kerava',
     shelves: [
       { id: 'paint', name: 'Spraymaalit', at: [-4, -2], items: ['spraymaali', 'spray_punainen', 'spray_sininen', 'spray_keltainen', 'spray_vihrea', 'spray_valkoinen', 'spray_pinkki'] },
-      { id: 'tools', name: 'Työkalut', at: [8.6, -4], items: ['ruuvimeisseli', 'jakoavain', 'sorkkarauta', 'voimapihdit', 'taskulamppu', 'koysi'] },
+      { id: 'tools', name: 'Työkalut', at: [8.6, -4], items: ['ruuvimeisseli', 'jakoavain', 'sorkkarauta', 'voimapihdit', 'taskulamppu', 'koysi', 'kirves', 'metsurinkirves', 'moottorisaha', 'hakku', 'terashakku', 'piikkausvasara'] },
       { id: 'build', name: 'Rakennustarvikkeet', at: [-10, -2], items: ['lauta', 'sementti', 'kattopelti', 'ikkuna'] },
       { id: 'car', name: 'Autotarvikkeet ja kalastus', at: [2, -2], items: ['oljy', 'tyomiehenliivi', 'potkulautaakku', 'onkivapa', 'heittovapa'] },
     ],

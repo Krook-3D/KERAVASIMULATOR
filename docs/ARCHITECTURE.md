@@ -418,6 +418,15 @@ Kaikki äänet syntetisoidaan Web Audio API:lla (oskillaattorit, suodatettu kohi
 - Pelissä: `systems/useFishing.ts` (spotit, heitto → odotus → nykäisy → isku, säteilyn tikitys 6 s välein), `FishingLayer.tsx` (vapa, siima, koho, tehtaan putki), `hud/FishingHud.tsx`. Pelaajan asento ja suunta: `PlayerCharacter`in `activity`-prop.
 - Debug: `__keravaFishing.spots() / phase() / biteNow()`.
 
+## Puunhakkuu, Louhinta ja Käsityö
+
+- Säännöt: `src/game/gathering/gathering.ts` (puut `TREES` lajin mukaan, ikihongat `pickAncientPines`, kivet `ROCKS`, jalokivet `rollGem`, työkalut `TOOLS`/`bestTool`, isku `swing`/`swingChance`, kivikot `placeQuarries`, palautumiskello `Depletion`). Kaadetut puut ja tyhjät kivet ovat istuntokohtaisia (`fallenTrees`, `minedRocks`), kuten RuneScapen maailmassa; niitä ei tallenneta.
+- `src/game/crafting/crafting.ts`: reseptit `RECIPES` ryhmittäin (puu, kivi, sulatus, työkalut, korut, kalusteet), huonekalut `FURNITURE` ja niiden paikat `FurnitureSlot`, mukavuus `comfort` → `comfortRest` (lepo) ja `comfortRent` (vuokra). Testit `gathering.test.ts`.
+- Tila: `PlotState.furniture` (paikka → esine). Toiminnot `craft { recipeId }` ja `placeFurniture { plotId, slot, itemId | null }`. Uudet esineet ovat `data/items.ts`:ssä; `GATHERED_OR_CRAFTED` pitää ne pois lootista ja pudotuksista. Uusi esinekategoria `furniture`.
+- Pelissä: `systems/useGathering.ts` (lähin puu 2,4 m säteellä ja kivet spotteina, iskusilmukka pelikellolla, kaatuminen ja palautuminen), `systems/useCrafting.ts` (työpenkin valikot, ajastettu työ, toistaa kunnes tarvikkeet loppuvat, Esc lopettaa), `systems/useHome.ts` (kodin ovi talon edessä, sisätila `home` ja sen spotit, huonekalujen törmäys). 3D: `GatheringLayer.tsx` (kivikot ja kannot), `Trees.tsx` piilottaa kaadetut puut instanssimatriisilla, `interiors/HomeInterior.tsx`. HUD `hud/GatherHud.tsx`. Pelaajan asennot `chop` ja `mine` (`PlayerCharacter`in `activity.period` = iskun kesto).
+- Koti on yksi sisätila kaikille taloille; `GameWorld` muistaa, mistä talosta tulit (`homeExitRef`), ja ovi `home` vie takaisin sen eteen.
+- Debug: `__keravaGather.quarries() / ancient() / session() / swingNow() / felled() / treeNear(x, z) / fellNear()`.
+
 ## Ahjon ajoitussparrit
 
 - Säännöt: `game/gym/drills.ts` (`TIMED_DRILLS`, `ROUND`, `promptWindow`, `arrowOf`, `roundResult`). Säkkitreeni on yhä 6 s ajastin.

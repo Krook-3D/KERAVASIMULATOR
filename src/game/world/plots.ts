@@ -1,5 +1,6 @@
 import type { WorldXZ } from './projection';
 import { createRng } from './random';
+import { comfort, comfortRent, comfortRest, FURNITURE, type FurnitureSlot } from '../crafting/crafting';
 
 /**
  * Buyable building plots on empty land. Close to the station (the world
@@ -158,6 +159,8 @@ export interface PlotState {
   rentFrom?: number;
   /** Last rest at home (ms since epoch). */
   restAt?: number;
+  /** Furniture placed in the home (Käsityö), slot → item id. */
+  furniture?: Partial<Record<FurnitureSlot, string>>;
 }
 
 // ------------------------------------------------------------ after the house: extensions, paint, rent, rest
@@ -208,7 +211,7 @@ export const PAINT = { needs: { talomaali: 3 }, energy: 12, xp: 160, time: 5 };
 /** Rent per real hour for a finished house: grows with the plot size and the extensions. */
 export function rentPerHour(plot: Plot, s: PlotState): number {
   if (!houseDone(s)) return 0;
-  return Math.round(4 + plot.size * 0.2 + (s.upgrades ?? []).reduce((a, id) => a + (upgradeById(id)?.rent ?? 0), 0));
+  return Math.round(4 + plot.size * 0.2 + (s.upgrades ?? []).reduce((a, id) => a + (upgradeById(id)?.rent ?? 0), 0) + comfortRent(comfort(s.furniture)));
 }
 /** Rent piles up for at most a day. */
 export const RENT_CAP_H = 24;
@@ -222,7 +225,7 @@ export function rentDue(plot: Plot, s: PlotState, now: number): number {
 export const REST_GAP_MS = 10 * 60_000;
 export function restEnergy(s: PlotState): number {
   const u = s.upgrades ?? [];
-  return u.includes('sauna') ? 100 : u.includes('eristys') ? 60 : 40;
+  return Math.min(100, (u.includes('sauna') ? 100 : u.includes('eristys') ? 60 : 40) + comfortRest(comfort(s.furniture)));
 }
 export const canRest = (s: PlotState, now: number) => houseDone(s) && s.rentFrom == null && (!s.restAt || now - s.restAt >= REST_GAP_MS);
 
@@ -234,6 +237,8 @@ export function plotResale(plot: Plot, s: PlotState, matPrice: (id: string) => n
   for (let i = 0; i < s.stage; i++) for (const [id, n] of Object.entries(BUILD_STAGES[i]!.needs)) v += matPrice(id) * n;
   if (houseDone(s)) v += 400 + plot.size * 20;
   for (const id of s.upgrades ?? []) v += upgradeById(id)?.value ?? 0;
+  // furniture stays with the house
+  for (const id of Object.values(s.furniture ?? {})) if (id && FURNITURE[id]) v += matPrice(id);
   return Math.round(v / 10) * 10;
 }
 

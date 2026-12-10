@@ -53,7 +53,7 @@ const list = (needs: Record<string, number> | [string, number][]) =>
  * centre, big and cheap at the edge), then build a house on it in four stages
  * with materials from Motonet.
  */
-export function useBuilding(ctx: GameCtx, w: WorldSetup) {
+export function useBuilding(ctx: GameCtx, w: WorldSetup, openBench: () => void) {
   const { player, dispatch, clockRef, say, close, setToast } = ctx;
   const [job, setJob] = useState<BuildJob | null>(null);
   const [progress, setProgress] = useState(0);
@@ -115,6 +115,7 @@ export function useBuilding(ctx: GameCtx, w: WorldSetup) {
           ? { text: '🪚 Puutyöt: liian väsynyt', onPick: close }
           : { text: `🪚 Tee puutöitä (${list(PRACTICE.needs)}, −${PRACTICE.energy} ⚡)`, onPick: () => start(plot, { name: PRACTICE.name, time: PRACTICE.time, needs: PRACTICE.needs, energy: PRACTICE.energy, xp: PRACTICE.xp, advance: false }) },
     );
+    opts.push({ text: '🛠️ Työpenkki (Käsityö)', onPick: openBench });
     if (houseDone(s)) opts.unshift({ text: '🏡 Koti: laajennukset, maalaus, lepo ja vuokraus', onPick: () => homeMenu(plot) });
     const resale = plotResale(plot, s, priceOf);
     opts.push({

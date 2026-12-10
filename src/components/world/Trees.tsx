@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Tree, TreeKind } from '../../game/world/vegetation';
+import { fallenTrees, treeId } from '../../game/gathering/gathering';
 
 /** Darker underneath, lighter on top: baked into a colour attribute so instanced tints still apply. */
 function shadeByHeight(g: THREE.BufferGeometry, lo: number, hi: number, dark = 0.62, light = 1.12) {
@@ -107,9 +108,43 @@ const COLORS: Record<TreeKind, { trunk: string; crown: [string, string] }> = {
   birch: { trunk: '#ece8df', crown: ['#6f9e3c', '#9cbf4a'] },
 };
 
-function TreeKindMesh({ kind, trees, geos, crownMat }: { kind: TreeKind; trees: Tree[]; geos: [THREE.BufferGeometry, THREE.BufferGeometry]; crownMat: THREE.Material }) {
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+
+function TreeKindMesh({ kind, trees, ids, geos, crownMat }: { kind: TreeKind; trees: Tree[]; ids: string[]; geos: [THREE.BufferGeometry, THREE.BufferGeometry]; crownMat: THREE.Material }) {
   const trunk = useRef<THREE.InstancedMesh>(null);
   const crown = useRef<THREE.InstancedMesh>(null);
+  // felled trees (Puunhakkuu) are hidden until they grow back
+  const local = useMemo(() => new Map(ids.map((id, i) => [id, i])), [ids]);
+  const hidden = useRef(new Set<number>());
+  const seen = useRef(-1);
+  useFrame(() => {
+    if (seen.current === fallenTrees.version || !trunk.current || !crown.current) return;
+    seen.current = fallenTrees.version;
+    const now = new Set<number>();
+    for (const id of fallenTrees.ids()) {
+      const i = local.get(id);
+      if (i !== undefined) now.add(i);
+    }
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    let changed = false;
+    for (const i of new Set([...now, ...hidden.current])) {
+      if (now.has(i) === hidden.current.has(i)) continue;
+      changed = true;
+      const t = trees[i]!;
+      if (now.has(i)) m.copy(ZERO);
+      else m.compose(p.set(t.x, t.y ?? 0, t.z), q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, t.rotation), s.setScalar(t.scale));
+      trunk.current.setMatrixAt(i, m);
+      crown.current.setMatrixAt(i, m);
+    }
+    hidden.current = now;
+    if (changed) {
+      trunk.current.instanceMatrix.needsUpdate = true;
+      crown.current.instanceMatrix.needsUpdate = true;
+    }
+  });
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
@@ -133,6 +168,8 @@ function TreeKindMesh({ kind, trees, geos, crownMat }: { kind: TreeKind; trees: 
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
+    hidden.current = new Set();
+    seen.current = -1;
   }, [trees, kind]);
 
   if (trees.length === 0) return null;
@@ -160,14 +197,18 @@ export function Trees({ trees, playerRef }: { trees: Tree[]; playerRef?: Mutable
   });
   const byKind = useMemo(() => {
     const out: Record<TreeKind, Tree[]> = { spruce: [], pine: [], birch: [] };
-    for (const t of trees) out[t.kind].push(t);
-    return out;
+    const ids: Record<TreeKind, string[]> = { spruce: [], pine: [], birch: [] };
+    trees.forEach((t, i) => {
+      out[t.kind].push(t);
+      ids[t.kind].push(treeId(i));
+    });
+    return { out, ids };
   }, [trees]);
 
   return (
     <>
-      {(Object.keys(byKind) as TreeKind[]).map((k) => (
-        <TreeKindMesh key={k} kind={k} trees={byKind[k]} geos={geos[k]} crownMat={crownMat} />
+      {(Object.keys(byKind.out) as TreeKind[]).map((k) => (
+        <TreeKindMesh key={k} kind={k} trees={byKind.out[k]} ids={byKind.ids[k]} geos={geos[k]} crownMat={crownMat} />
       ))}
     </>
   );
