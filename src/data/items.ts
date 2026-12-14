@@ -131,6 +131,56 @@ const defs: Record<string, Def> = {
   // ---- fishing (Motonet sells the rods; the catch comes from game/fishing/fish.ts)
   onkivapa: { name: 'Onkivapa', description: 'Bambuvapa, koho ja koukku. Kalastukseen Keravanjoella.', category: 'tool', value: 8, rarity: 'common', hands: 1, price: 25, icon: '🎣' },
   heittovapa: { name: 'Heittovapa', description: 'Hiilikuituvapa ja kunnon kela. Kala syö nopeammin eikä pääse irti yhtä helposti.', category: 'tool', value: 50, rarity: 'uncommon', hands: 1, price: 120, icon: '🎣' },
+
+  // ---- Puunhakkuu and Louhinta (game/gathering): tools from Motonet and K-Rauta, the rest from trees and rocks
+  kirves: { name: 'Kirves', description: 'Perinteinen puukirves. Kuuset kaatuu. Puunhakkuu 1.', category: 'tool', value: 12, rarity: 'common', hands: 1, price: 29, icon: '🪓' },
+  metsurinkirves: { name: 'Metsurin kirves', description: 'Pitkävartinen ja terävä. Nopeampi ja osuu paremmin. Puunhakkuu 20.', category: 'tool', value: 55, rarity: 'uncommon', hands: 2, price: 139, icon: '🪓' },
+  moottorisaha: { name: 'Moottorisaha', description: 'Bensakäyttöinen ketjusaha. Kuulosuojaimet suositeltavat. Puunhakkuu 45.', category: 'tool', value: 220, rarity: 'rare', hands: 2, price: 549, icon: '🪚' },
+  hakku: { name: 'Hakku', description: 'Raskas kivihakku. Kivet ja kupari irtoaa. Louhinta 1.', category: 'tool', value: 12, rarity: 'common', hands: 2, price: 32, icon: '⛏️' },
+  terashakku: { name: 'Teräshakku', description: 'Karkaistu terä, ei tylsy graniitissakaan. Louhinta 20.', category: 'tool', value: 60, rarity: 'uncommon', hands: 2, price: 149, icon: '⛏️' },
+  piikkausvasara: { name: 'Piikkausvasara', description: 'Sähkökäyttöinen piikkausvasara. Kallio murenee. Louhinta 45.', category: 'tool', value: 230, rarity: 'rare', hands: 2, price: 589, icon: '🔨' },
+  kuusitukki: { name: 'Kuusitukki', description: 'Pätkä kuusen runkoa. Lankuiksi työpenkillä tai sulatusuunin polttopuuksi.', category: 'material', value: 2, rarity: 'common', stackable: true, icon: '🪵' },
+  koivutukki: { name: 'Koivutukki', description: 'Valkoinen koivupölkky. Kovaa ja kaunista puuta.', category: 'material', value: 4, rarity: 'common', stackable: true, icon: '🪵' },
+  mantytukki: { name: 'Mäntytukki', description: 'Pihkainen mäntypölkky. Tiivistä ja lujaa.', category: 'material', value: 7, rarity: 'uncommon', stackable: true, icon: '🪵' },
+  ikihonkatukki: { name: 'Ikihongan tukki', description: 'Satoja vuosia vanhan hongan kelopuuta. Hopeanharmaa ja kova kuin luu.', category: 'material', value: 30, rarity: 'rare', stackable: true, icon: '🪵' },
+  linnunpesa: { name: 'Linnunpesä', description: 'Putosi puusta. Sisällä kiiltää jotain, harakka on käynyt ostoksilla.', category: 'collectible', value: 25, rarity: 'uncommon', stackable: true, icon: '🪺' },
+  kivi: { name: 'Kivi', description: 'Harmaa graniitinmurikka. Laatoiksi ja takkaan.', category: 'material', value: 1, rarity: 'common', stackable: true, icon: '🪨' },
+  kuparimalmi: { name: 'Kuparimalmi', description: 'Vihertävää malmia. Sulata harkoiksi.', category: 'material', value: 4, rarity: 'common', stackable: true, icon: '🟤' },
+  graniitti: { name: 'Punagraniitti', description: 'Punertava graniittilohkare. Laatoiksi ja takkaan.', category: 'material', value: 6, rarity: 'common', stackable: true, icon: '🪨' },
+  rautamalmi: { name: 'Rautamalmi', description: 'Raskasta ja ruosteen punaista. Sulata harkoiksi.', category: 'material', value: 9, rarity: 'uncommon', stackable: true, icon: '🟫' },
+  kvartsi: { name: 'Kvartsi', description: 'Kirkas kidekimpale. Kruunuihin ja vitriineihin.', category: 'material', value: 14, rarity: 'uncommon', stackable: true, icon: '💎' },
+  hopeamalmi: { name: 'Hopeamalmi', description: 'Harmaata kiveä hopeisin juonin.', category: 'material', value: 22, rarity: 'rare', stackable: true, icon: '⚪' },
+  kultamalmi: { name: 'Kultamalmi', description: 'Kivessä kimaltaa kulta. Keravan kultaryntäys alkaa nyt.', category: 'material', value: 45, rarity: 'rare', stackable: true, icon: '🟡' },
+  ametisti: { name: 'Ametisti', description: 'Violetti kide, joka irtosi kivestä.', category: 'collectible', value: 30, rarity: 'uncommon', stackable: true, icon: '🔮' },
+  safiiri: { name: 'Safiiri', description: 'Syvänsininen jalokivi. Harvinainen löytö Keravan kalliosta.', category: 'collectible', value: 90, rarity: 'rare', stackable: true, icon: '🔷' },
+  keravankristalli: { name: 'Keravan kristalli', description: 'Sisältä hohtava kide. Kukaan ei tiedä, mistä se on peräisin.', category: 'collectible', value: 1200, rarity: 'legendary', stackable: true, icon: '💠' },
+  // ---- Käsityö (game/crafting): made at the workbench
+  koivulankku: { name: 'Koivulankku', description: 'Höylätty koivulankku. Huonekaluihin.', category: 'material', value: 5, rarity: 'common', stackable: true, icon: '🟨' },
+  mantylankku: { name: 'Mäntylankku', description: 'Leveä mäntylankku, pinta öljytty.', category: 'material', value: 9, rarity: 'uncommon', stackable: true, icon: '🟧' },
+  ikihonkalankku: { name: 'Ikihonkalankku', description: 'Kelohongasta sahattu lankku. Huonekalujen aatelia.', category: 'material', value: 35, rarity: 'rare', stackable: true, icon: '🟫' },
+  kivilaatta: { name: 'Kivilaatta', description: 'Tasaiseksi lohkottu kivilaatta.', category: 'material', value: 4, rarity: 'common', stackable: true, icon: '⬜' },
+  graniittilaatta: { name: 'Graniittilaatta', description: 'Kiillotettu punagraniittilaatta.', category: 'material', value: 16, rarity: 'uncommon', stackable: true, icon: '🟥' },
+  kupariharkko: { name: 'Kupariharkko', description: 'Punertava kupariharkko.', category: 'material', value: 12, rarity: 'common', stackable: true, icon: '🟠' },
+  rautaharkko: { name: 'Rautaharkko', description: 'Taottava rautaharkko.', category: 'material', value: 22, rarity: 'uncommon', stackable: true, icon: '⬛' },
+  hopeaharkko: { name: 'Hopeaharkko', description: 'Kiiltävä hopeaharkko.', category: 'material', value: 55, rarity: 'rare', stackable: true, icon: '⚪' },
+  kultavalanne: { name: 'Kultavalanne', description: 'Pieni itse valettu kultaharkko. Koruihin.', category: 'material', value: 110, rarity: 'rare', stackable: true, icon: '🟡' },
+  kuparisormus: { name: 'Kuparisormus', description: 'Itse taottu kuparisormus. Vihertää vähän.', category: 'collectible', value: 25, rarity: 'common', equipSlot: 'accessory', icon: '💍' },
+  hopeasormus: { name: 'Hopeasormus', description: 'Hopeasormus ametistilla. Käsityötä Keravalta.', category: 'collectible', value: 160, rarity: 'rare', equipSlot: 'accessory', icon: '💍' },
+  // furniture: placed in your home (game/crafting FURNITURE)
+  jakkara: { name: 'Jakkara', description: 'Kolmijalkainen puujakkara. Kalustettava kotiin: tuolin paikka.', category: 'furniture', value: 10, rarity: 'common', icon: '🪑' },
+  keinutuoli: { name: 'Keinutuoli', description: 'Koivuinen keinutuoli. Mummolan tunnelmaa. Tuolin paikka.', category: 'furniture', value: 90, rarity: 'uncommon', icon: '🪑' },
+  puupoyta: { name: 'Puupöytä', description: 'Tukeva lautapöytä. Pöydän paikka.', category: 'furniture', value: 25, rarity: 'common', icon: '🟫' },
+  koivupoyta: { name: 'Koivupöytä', description: 'Vaalea koivuinen ruokapöytä. Pöydän paikka.', category: 'furniture', value: 70, rarity: 'uncommon', icon: '🟫' },
+  puusanky: { name: 'Puusänky', description: 'Yksinkertainen lautasänky. Sängyn paikka.', category: 'furniture', value: 30, rarity: 'common', icon: '🛏️' },
+  mantysanky: { name: 'Mäntysänky', description: 'Leveä mäntysänky. Uni maistuu. Sängyn paikka.', category: 'furniture', value: 140, rarity: 'uncommon', icon: '🛏️' },
+  ikihonkasanky: { name: 'Ikihonkasänky', description: 'Kelohongasta veistetty kuninkaallinen sänky kultakoristein. Sängyn paikka.', category: 'furniture', value: 900, rarity: 'epic', icon: '🛏️' },
+  kivitakka: { name: 'Kivitakka', description: 'Muurattu kivitakka. Rätisee mukavasti. Takan paikka.', category: 'furniture', value: 60, rarity: 'common', icon: '🔥' },
+  graniittitakka: { name: 'Graniittitakka', description: 'Punagraniittinen varaava takka. Takan paikka.', category: 'furniture', value: 240, rarity: 'rare', icon: '🔥' },
+  kirjahylly: { name: 'Kirjahylly', description: 'Koivuinen kirjahylly. Hyllyn paikka.', category: 'furniture', value: 45, rarity: 'common', icon: '📚' },
+  kristallivitriini: { name: 'Kristallivitriini', description: 'Ikihonkainen vitriini, jossa hohtaa Keravan kristalli. Hyllyn paikka.', category: 'furniture', value: 1800, rarity: 'legendary', icon: '🗄️' },
+  kuparilamppu: { name: 'Kuparilamppu', description: 'Taottu kuparinen kattovalaisin. Kattovalaisimen paikka.', category: 'furniture', value: 50, rarity: 'common', icon: '💡' },
+  kristallikruunu: { name: 'Kristallikruunu', description: 'Hopeaa ja kvartsia. Säkenöi. Kattovalaisimen paikka.', category: 'furniture', value: 420, rarity: 'epic', icon: '✨' },
+  graniittikeittio: { name: 'Graniittikeittiö', description: 'Mäntykaapit ja graniittitaso. Keittiön paikka.', category: 'furniture', value: 260, rarity: 'rare', icon: '🍽️' },
   ...Object.fromEntries(
     FISH.map((f): [string, Def] => [
       f.id,
@@ -162,9 +212,11 @@ export const RARITY_COLORS: Record<Rarity, string> = { common: '#c8ccd2', uncomm
 /** Items that can turn up lying around the map, weighted by rarity. */
 /** Found only in package drops, never lying around. */
 export const DROP_ONLY = new Set(['kultasorkkarauta', 'kultanokka']);
-export const WORLD_LOOT = Object.values(ITEMS).filter((i) => i.category !== 'quest' && i.category !== 'food' && i.category !== 'drug' && !i.price && i.id !== 'oljy' && i.id !== 'feikkipussi' && !DROP_ONLY.has(i.id) && !RIVER_CATCH.has(i.id));
+/** Gathered from trees and rocks or made at the workbench: never lying around as loot or in drops. */
+export const GATHERED_OR_CRAFTED = new Set(['kuusitukki', 'koivutukki', 'mantytukki', 'ikihonkatukki', 'linnunpesa', 'kivi', 'kuparimalmi', 'graniitti', 'rautamalmi', 'kvartsi', 'hopeamalmi', 'kultamalmi', 'ametisti', 'safiiri', 'keravankristalli', 'koivulankku', 'mantylankku', 'ikihonkalankku', 'kivilaatta', 'graniittilaatta', 'kupariharkko', 'rautaharkko', 'hopeaharkko', 'kultavalanne', 'kuparisormus', 'hopeasormus']);
+export const WORLD_LOOT = Object.values(ITEMS).filter((i) => i.category !== 'quest' && i.category !== 'food' && i.category !== 'drug' && !i.price && i.id !== 'oljy' && i.id !== 'feikkipussi' && !DROP_ONLY.has(i.id) && !RIVER_CATCH.has(i.id) && !GATHERED_OR_CRAFTED.has(i.id) && i.category !== 'furniture');
 /** What a package drop can hold: every legendary item. */
-export const DROP_POOL = Object.values(ITEMS).filter((i) => i.rarity === 'legendary' && i.category !== 'quest' && !RIVER_CATCH.has(i.id)).map((i) => i.id);
+export const DROP_POOL = Object.values(ITEMS).filter((i) => i.rarity === 'legendary' && i.category !== 'quest' && !RIVER_CATCH.has(i.id) && !GATHERED_OR_CRAFTED.has(i.id) && i.category !== 'furniture').map((i) => i.id);
 export const RARITY_WEIGHT: Record<Rarity, number> = { common: 60, uncommon: 26, rare: 10, epic: 3.4, legendary: 0.6 };
 
 /** Paint colour of each spray can. */
