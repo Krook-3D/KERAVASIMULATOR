@@ -9,6 +9,9 @@ import * as THREE from 'three';
 import type { LngLat } from '../../../types/game';
 import { lngLatToWorld, worldToLngLat, type WorldXZ } from '../../../game/world/projection';
 import { stationGroundHeight, toWorld, INTRO_DOOR_X } from '../../../game/world/station';
+import { needsRescue, SAVIO_RESCUE_RADIUS } from '../../../game/world/spawn';
+import { SAVIO_TRAVEL_ENABLED } from '../../../game/world/savio';
+import { inBounds, worldBounds } from '../../../game/world/worldData';
 import { NO_INTRO_START } from '../../../game/world/trainSchedule';
 import { INSPECTOR_NAME, INTRO_TIMES, type IntroLine } from '../../../game/world/intro';
 import { INTERIORS, PLAYER_BARS, POLICE_BARS, RectCollider, type Link, type SceneId } from '../../../game/interiors/interiors';
@@ -159,6 +162,27 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       positionRef.current.set(door[0], 0.55, door[1]);
     }
   }, [layout]);
+  // A save that points somewhere no longer reachable (into a building or a
+  // pond, off the map, Savio) starts at the station's town door instead.
+  const rescued = useRef(false);
+  useEffect(() => {
+    const { world, collider, doors: d, placed, water } = w;
+    if (rescued.current || cutscene || inJail || !world || !collider || !d || !placed || !water) return;
+    rescued.current = true;
+    const p: WorldXZ = [positionRef.current.x, positionRef.current.z];
+    const bounds = worldBounds(world);
+    const savio = placed.savio.centre;
+    const bad = needsRescue(p, {
+      blocked: (q) => collider.isBlocked(q) || w.extraBlocked(q),
+      inBounds: (q) => inBounds(bounds, q),
+      offLimits: SAVIO_TRAVEL_ENABLED ? undefined : (q) => Math.hypot(q[0] - savio[0], q[1] - savio[1]) < SAVIO_RESCUE_RADIUS,
+    });
+    if (!bad) return;
+    const door = d['station-town'];
+    const at: WorldXZ = [door.at[0] + door.outward[0] * 4, door.at[1] + door.outward[1] * 4];
+    positionRef.current.set(at[0], w.groundHeight(at), at[1]);
+    onMove(worldToLngLat(at));
+  }, [w, cutscene, inJail, onMove]);
   const finishIntro = useCallback(
     (p: WorldXZ) => {
       setCutscene(false);

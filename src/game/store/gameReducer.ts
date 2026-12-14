@@ -191,6 +191,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (!Object.entries(action.ingredients).every(([id, n]) => (p.inventory.find((s) => s.itemId === id)?.quantity ?? 0) >= n)) return state;
       let next = p;
       for (const [id, n] of Object.entries(action.ingredients)) next = removeItem(next, id, n);
+      // a full pack keeps its ingredients rather than losing the dish
+      if (!canAdd(next, action.out)) return state;
       next = addItem(next, action.out, 1);
       return { player: applyReward(next, { skillXp: { cooking: action.xp } }) };
     }
@@ -226,7 +228,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (!p) return state;
       if (p.inventory.some((s) => s.itemId === action.itemId)) return { player: removeItem(p, action.itemId, 1) };
       const equipment = { ...p.equipment };
-      for (const [k, v] of Object.entries(equipment)) if (v === action.itemId) { delete equipment[k as EquipmentSlot]; break; }
+      // a two-handed item is held in both hands: both are freed
+      const both = ITEMS[action.itemId]?.hands === 2;
+      for (const [k, v] of Object.entries(equipment))
+        if (v === action.itemId) {
+          delete equipment[k as EquipmentSlot];
+          if (!both) break;
+        }
       return { player: { ...p, equipment } };
     }
     case 'eatItem': {
@@ -384,7 +392,7 @@ function unequip(p: Player, slot: EquipmentSlot): Player {
 }
 
 function applyReward(p: Player, r: Reward): Player {
-  let next: Player = { ...p, xp: p.xp + (r.xp ?? 0), money: p.money + (r.money ?? 0) };
+  let next: Player = { ...p, xp: p.xp + (r.xp ?? 0), money: Math.round((p.money + (r.money ?? 0)) * 100) / 100 };
   if (r.skillXp) {
     const skills = { ...next.skills };
     for (const [id, xp] of Object.entries(r.skillXp)) {

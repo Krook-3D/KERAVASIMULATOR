@@ -15,6 +15,7 @@ import { findSavioStation, SAVIO_TRAVEL_ENABLED } from '../../../game/world/savi
 import { SITES } from '../../../game/world/sites';
 import { placeBusStops, type BusStop } from '../../../game/world/transit';
 import { BuildingCollider } from '../../../game/world/collision';
+import { WaterIndex, waterBlocks } from '../../../game/world/water';
 import {
   bridgeBlocked,
   clearStationArea,
@@ -91,6 +92,8 @@ export function useWorldSetup(scene: SceneId) {
     return new BuildingCollider([...world.buildings, ...extra]);
   }, [world, layout]);
 
+  const water = useMemo(() => (world ? new WaterIndex(world) : null), [world]);
+
   const groundHeight = useCallback(
     (p: WorldXZ) => {
       if (scene !== 'world') return 0;
@@ -106,11 +109,12 @@ export function useWorldSetup(scene: SceneId) {
     (p: WorldXZ, from?: WorldXZ) => {
       if (scene !== 'world' || !layout) return false;
       if (isTrackBlocked(layout, p) || !!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p)) return true;
+      if (water && waterBlocks(water, p, from)) return true;
       if (!from) return false;
       // no walking up a wall or a bridge abutment: a short step may climb a kerb, not a cliff
       return bridgeBlocked(layout, p, from) || groundHeight(p) - groundHeight(from) > MAX_CLIMB;
     },
-    [layout, scene, groundHeight],
+    [layout, scene, groundHeight, water],
   );
   /** Buyable plots on free land (the tori, the station and the prison area stay free). */
   const plots = useMemo((): Plot[] => {
@@ -302,6 +306,7 @@ export function useWorldSetup(scene: SceneId) {
     doors,
     groundHeight,
     extraBlocked,
+    water,
     excludeTrees,
     grassBlocked,
     trees,
