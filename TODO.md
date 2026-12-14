@@ -21,7 +21,7 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 - [x] Lähijuna liukuovineen, kiertää asemalla
 - [x] Intro: lipuntarkastaja heittää pelaajan ulos junasta ("Voihan vittu."), ohitettavissa
 - [ ] Omat glTF-mallit myöhemmin, äänet ja musiikki
-- [ ] Hahmolle ja junalle törmäys, reitinhaku
+- [x] Hahmolle ja junalle törmäys (raiteet, asemarakennus, sillat), NPC-reitinhaku (Sprint 6)
 
 ## Vaihe 2: Pelin UI-runko ✅
 - [x] HUD: level, XP-palkki, raha, energia
@@ -35,13 +35,13 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 - [x] localStorage-tallennus (`kerava-sim:save`, versio 1)
 
 ## Vaihe 4–5: Skillit ja XP
-- [ ] XP-käyrä `src/game/xp`
-- [ ] 5 skilliä, skill-paneeli
-- [ ] Level-up-ilmoitus
+- [x] XP-käyrä `src/game/xp`, tasot 1–99
+- [x] Skillit (13) ja skill-paneeli
+- [x] Level-up-ääni
 
 ## Vaihe 6–7: Liikkuminen ja POI:t
-- [ ] Aja `npm run fetch:osm` ja commitoi oikea Keravan data
-- [ ] Reitinhaku rakennusten ympäri
+- [ ] ~~Commitoi oikea Keravan data~~ Ei commitoida: jokainen ajaa `npm run fetch:osm` itse, eikä `public/data/kerava-world.json` kuulu repoon
+- [x] NPC-reitinhaku rakennusten, seinien, veden ja raiteiden ympäri (`src/game/world/nav.ts`, Sprint 6). Pelaajalla ei ole klikkaa-ja-kävele-reitinhakua, koska ohjaus on WASD
 - [x] Minikartta (kääntyy kameran mukana, kello, paketti- ja Pörssi-merkit)
 - [ ] Energia kuluu liikkuessa, Running/Endurance XP matkasta
 - [ ] 10 POI:ta `src/data/pois.ts`
@@ -50,7 +50,7 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 
 ## Vaihe 8–10: Questit, inventory, NPC:t
 - [ ] 5 questia, quest-tracker
-- [ ] 15 itemiä, inventory-paneeli (käytä/myy)
+- [x] Esineet (124 kpl) ja reppupaneeli
 - [ ] 5 NPC:tä, dialogi, kauppa
 
 ## Vaihe 10b: Aseman Areena (vain Keravan asemalla)
@@ -81,7 +81,7 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 
 ## Seuraavaksi (jono)
 - [x] Joukkoliikenne: bussipysäkit, määränpäävalikko, bussi hakee
-- [x] Savio: asema, lähijuna Kerava ↔ Savio, Alepa
+- [x] Savio: asema, lähijuna Kerava ↔ Savio, Alepa (juna ja Savion bussipysäkki pois käytöstä 12/2026: `SAVIO_TRAVEL_ENABLED`)
 - [x] SHERWOOD-alkuvalikko, taustalla ilmakuva Keravasta
 - [x] Hahmoeditori ja parturi
 - [x] Kokkaus raaka-aineilla, Art-skilli graffiteilla
@@ -130,10 +130,21 @@ Vaiheet: ks. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-kehitysjärjestys).
 - [x] Puunhakkuu (kaikki puut, ikihongat), Louhinta (8 kivikkoa, 7 kivilajia, jalokivet) ja Käsityö (30 reseptiä työpenkillä), työkalut Motonetista, oma koti sisätilana ja 14 huonekalua mukavuuspisteineen
 - [ ] Autot: tankkaus, pysäköintisakot, liikennevalot
 - [ ] Taustamusiikki
-- [ ] Kalastus-skillille oma aktiviteetti (skilli on listalla, mutta sitä ei vielä voi harjoittaa)
+- [x] Kalastus-skillille oma aktiviteetti (Keravanjoen kalapaikat)
 
 ## Myöhemmin
 - [ ] PostGIS
 - [ ] Maailma chunkeiksi, koko Kerava
 - [ ] Omat glTF-mallit (hahmo, puut, maamerkit)
 - [ ] Achievementit, daily/weekly, minipelit, GPS
+
+## Sprint 6: aseman hionta ja vakautus (12/2026)
+- [x] Vesi (lammet ja joki) estää kävelyn ja ajon; sillat toimivat, ja vedestä pääsee aina pois
+- [x] Vanha tallennus rakennuksen sisällä, vedessä, kartan ulkopuolella tai Saviossa alkaa aseman ovelta
+- [x] NPC-kävelijät kiertävät talot, seinät, veden ja raiteet (ennen 17/90 käveli talon läpi)
+- [x] Kätkön omistajat ja jengit juoksevat talojen ympäri eivätkä läpi
+- [x] Kokkaus täydellä repulla ei enää hävitä ruokaa, kaksikätinen esine vapauttaa molemmat kädet, palkkiorahat senttitarkkuudella
+- [x] Kaupungin 3D-puu ei piirry uudelleen joka HUD-päivityksellä
+- [ ] Alepa on Saviossa, joten sinne ei pääse: siirto Keravan keskustaan?
+- [ ] Ilman palvelinta `/api`-kutsut (Pörssi) antavat konsoliin 500-virheitä
+- [ ] Perheiden seuraajat kävelevät 0,7–0,8 m sivussa johtajan reitistä, joten ne voivat hipaista seinää

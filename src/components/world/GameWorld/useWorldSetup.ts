@@ -153,11 +153,14 @@ export function useWorldSetup(scene: SceneId) {
     [layout, inPlot, inQuarry],
   );
   const grassBlocked = useCallback((p: WorldXZ) => !!collider?.isBlocked(p, 0.6) || (Math.abs(p[0] - PORSSI_AT[0]) < 10.5 && Math.abs(p[1] - PORSSI_AT[1]) < 7.5) || (layout ? isTrackBlocked(layout, p) || isInStationClearZone(layout, p) : false), [collider, layout]);
-  const clampToWorld = ([x, z]: WorldXZ): WorldXZ => {
-    if (!world) return [x, z];
-    const b = worldBounds(world);
-    return [THREE.MathUtils.clamp(x, b.minX, b.maxX), THREE.MathUtils.clamp(z, b.minZ, b.maxZ)];
-  };
+  const clampToWorld = useCallback(
+    ([x, z]: WorldXZ): WorldXZ => {
+      if (!world) return [x, z];
+      const b = worldBounds(world);
+      return [THREE.MathUtils.clamp(x, b.minX, b.maxX), THREE.MathUtils.clamp(z, b.minZ, b.maxZ)];
+    },
+    [world],
+  );
 
   const trees = useMemo(() => (world && collider && terrain ? placeTrees(world, collider, excludeTrees, terrain) : []), [world, collider, excludeTrees, terrain]);
   const streetProps = useMemo(() => (world && collider && terrain ? placeStreetProps(world, collider, excludeTrees, terrain) : { lamps: [], cars: [] }), [world, collider, excludeTrees, terrain]);
@@ -307,39 +310,44 @@ export function useWorldSetup(scene: SceneId) {
   }, [streetProps, trees, busStops, terrain, quarries]);
   propColRef.current = propCollider;
 
-  return {
-    ready,
-    world,
-    layout,
-    prisma,
-    placed,
-    terrain,
-    collider,
-    doors,
-    groundHeight,
-    extraBlocked,
-    water,
-    npcPassable,
-    excludeTrees,
-    grassBlocked,
-    trees,
-    streetProps,
-    propCollider,
-    plots,
-    quarries,
-    houseColRef,
-    clampToWorld,
-    loot,
-    npcs,
-    cookSpots,
-    busStops,
-    trainStops,
-    stashes,
-    jonneAt,
-    jonneYaw,
-    uglySpots,
-    niceSpots,
-  };
+  // one stable object, so memoised scene layers only re-render when the map really changes
+  return useMemo(
+    () => ({
+      ready,
+      world,
+      layout,
+      prisma,
+      placed,
+      terrain,
+      collider,
+      doors,
+      groundHeight,
+      extraBlocked,
+      water,
+      npcPassable,
+      excludeTrees,
+      grassBlocked,
+      trees,
+      streetProps,
+      propCollider,
+      plots,
+      quarries,
+      houseColRef,
+      clampToWorld,
+      loot,
+      npcs,
+      cookSpots,
+      busStops,
+      trainStops,
+      stashes,
+      jonneAt,
+      jonneYaw,
+      uglySpots,
+      niceSpots,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
+  );
 }
 
 export type WorldSetup = ReturnType<typeof useWorldSetup>;

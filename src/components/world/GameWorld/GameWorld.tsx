@@ -1,6 +1,7 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { speakerName } from '../../../game/npc/talk';
 import { describeNpc } from '../../../game/npc/describe';
+import type { Npc } from '../../../game/npc/population';
 import { levelFromXp } from '../../../game/xp/xp';
 import { bodyShape } from '../../../game/player/body';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
@@ -346,8 +347,12 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       onArrived: talk.arrived,
     },
   );
-  const { onGroundClick } = interaction;
-  groundClickRef.current = onGroundClick;
+  // A stable handle on the latest click handler: the memoised map layers keep it and never re-render for it.
+  groundClickRef.current = interaction.onGroundClick;
+  const onGroundClick = useCallback((p: WorldXZ) => groundClickRef.current(p), []);
+  const npcClickRef = useRef(talk.onNpcClick);
+  npcClickRef.current = talk.onNpcClick;
+  const onNpcClick = useCallback((n: Npc) => npcClickRef.current(n), []);
 
   // ------------------------------------------------------------ keyboard + mouse-look controls
   const controlRef = useRef(createControls());
@@ -544,7 +549,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
         {w.ready && (
           <group visible={inWorld}>
             <GameMap w={w} clouds={clouds} xray={xray} highQuality={highQuality} cutscene={cutscene} playerRef={positionRef} clockRef={clockRef} busRun={transit.busRun} onGroundClick={onGroundClick} />
-            <NPCLayer npcs={w.npcs} live={npcLive} terrain={terrain!} cutscene={cutscene} clockRef={clockRef} playerRef={positionRef} talkingId={talk.talkingId} onTalk={talk.onNpcClick} />
+            <NPCLayer npcs={w.npcs} live={npcLive} terrain={terrain!} cutscene={cutscene} clockRef={clockRef} playerRef={positionRef} talkingId={talk.talkingId} onTalk={onNpcClick} />
             <PorssiPavilion groundAt={remoteGround} playerRef={positionRef} onUse={(tab) => interaction.onGroundClick(tab === 'npc' ? PORSSI_STALL : PORSSI_COUNTER)} />
             {drive.lot && <CarLot lot={drive.lot} groundAt={(x, z) => w.groundHeight([x, z])} />}
             {state.player?.car && (
