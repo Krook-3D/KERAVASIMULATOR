@@ -27,7 +27,7 @@ export function useDriving(ctx: GameCtx, w: WorldSetup) {
     if (!driving && car) carRef.current = { x: car.x, z: car.z, yaw: car.yaw, speed: 0, steer: 0 };
   }, [car?.x, car?.z, car?.yaw, car?.model, driving]);
 
-  const blocked = useMemo(() => (x: number, z: number) => !!w.collider?.isBlocked([x, z]) || !!w.extraBlocked?.([x, z], [x, z]), [w.collider, w.extraBlocked]);
+  const blocked = useMemo(() => (x: number, z: number) => !!w.collider?.isBlocked([x, z]) || !!w.extraBlocked?.([x, z]), [w.collider, w.extraBlocked]);
   const carFits = (s: { x: number; z: number; yaw: number }) => !carProbe(s).some(([x, z]) => blocked(x, z));
 
   // the lot: on the Motonet forecourt, a little to the side of the door

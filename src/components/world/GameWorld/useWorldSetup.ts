@@ -4,6 +4,7 @@ import type { WorldXZ } from '../../../game/world/projection';
 import { loadWorldData, worldBounds, type Building, type WorldData } from '../../../game/world/worldData';
 import { createTerrain } from '../../../game/world/terrain';
 import { placeTrees, RoadIndex } from '../../../game/world/vegetation';
+import { placeQuarries, type Quarry } from '../../../game/gathering/gathering';
 import { placePlots, type Plot } from '../../../game/world/plots';
 import { inWallGap, liftProfile, wallOffset } from '../../../game/world/crossings';
 import { lngLatToWorld } from '../../../game/world/projection';
@@ -14,6 +15,8 @@ import { findSavioStation, SAVIO_TRAVEL_ENABLED } from '../../../game/world/savi
 import { SITES } from '../../../game/world/sites';
 import { placeBusStops, type BusStop } from '../../../game/world/transit';
 import { BuildingCollider } from '../../../game/world/collision';
+import { WaterIndex, waterBlocks } from '../../../game/world/water';
+import type { Passable } from '../../../game/world/nav';
 import {
   bridgeBlocked,
   clearStationArea,
@@ -90,6 +93,8 @@ export function useWorldSetup(scene: SceneId) {
     return new BuildingCollider([...world.buildings, ...extra]);
   }, [world, layout]);
 
+  const water = useMemo(() => (world ? new WaterIndex(world) : null), [world]);
+
   const groundHeight = useCallback(
     (p: WorldXZ) => {
       if (scene !== 'world') return 0;
@@ -105,11 +110,12 @@ export function useWorldSetup(scene: SceneId) {
     (p: WorldXZ, from?: WorldXZ) => {
       if (scene !== 'world' || !layout) return false;
       if (isTrackBlocked(layout, p) || !!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p)) return true;
+      if (water && waterBlocks(water, p, from)) return true;
       if (!from) return false;
       // no walking up a wall or a bridge abutment: a short step may climb a kerb, not a cliff
       return bridgeBlocked(layout, p, from) || groundHeight(p) - groundHeight(from) > MAX_CLIMB;
     },
-    [layout, scene, groundHeight],
+    [layout, scene, groundHeight, water],
   );
   /** Buyable plots on free land (the tori, the station and the prison area stay free). */
   const plots = useMemo((): Plot[] => {
@@ -125,17 +131,36 @@ export function useWorldSetup(scene: SceneId) {
       terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2;
     return placePlots({ free, road: (p, m) => roads.near(p, m), height: (p) => terrain.heightAt(p[0], p[1]), bounds: worldBounds(world) });
   }, [world, collider, terrain, layout]);
+  /** Rock fields for Louhinta: free land away from roads and plots, easy ones near town. */
+  const quarries = useMemo((): Quarry[] => {
+    if (!world || !collider || !terrain || !layout) return [];
+    const roads = new RoadIndex(world.roads);
+    const tori = lngLatToWorld(TORI_LNGLAT);
+    const free = (p: WorldXZ) =>
+      !collider.isBlocked(p, 4) &&
+      !isTrackBlocked(layout, p) &&
+      !isInStationClearZone(layout, p) &&
+      dist(p, PRISON_AT) > 70 &&
+      dist(p, tori) > 90 &&
+      !plots.some((pl) => Math.abs(p[0] - pl.at[0]) < pl.size / 2 + 8 && Math.abs(p[1] - pl.at[1]) < pl.size / 2 + 8) &&
+      terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2;
+    return placeQuarries({ free, road: (p, m) => roads.near(p, m), bounds: worldBounds(world) });
+  }, [world, collider, terrain, layout, plots]);
+  const inQuarry = useCallback((p: WorldXZ) => quarries.some((q) => dist(p, q.at) < 11), [quarries]);
   const inPlot = useCallback((p: WorldXZ) => plots.some((pl) => Math.abs(p[0] - pl.at[0]) < pl.size / 2 + 1 && Math.abs(p[1] - pl.at[1]) < pl.size / 2 + 1), [plots]);
   const excludeTrees = useCallback(
-    (p: WorldXZ) => (layout ? isInStationClearZone(layout, p) : false) || dist(p, PRISON_AT) < 45 || dist(p, PORSSI_AT) < 24 || inPlot(p),
-    [layout, inPlot],
+    (p: WorldXZ) => (layout ? isInStationClearZone(layout, p) : false) || dist(p, PRISON_AT) < 45 || dist(p, PORSSI_AT) < 24 || inPlot(p) || inQuarry(p),
+    [layout, inPlot, inQuarry],
   );
   const grassBlocked = useCallback((p: WorldXZ) => !!collider?.isBlocked(p, 0.6) || (Math.abs(p[0] - PORSSI_AT[0]) < 10.5 && Math.abs(p[1] - PORSSI_AT[1]) < 7.5) || (layout ? isTrackBlocked(layout, p) || isInStationClearZone(layout, p) : false), [collider, layout]);
-  const clampToWorld = ([x, z]: WorldXZ): WorldXZ => {
-    if (!world) return [x, z];
-    const b = worldBounds(world);
-    return [THREE.MathUtils.clamp(x, b.minX, b.maxX), THREE.MathUtils.clamp(z, b.minZ, b.maxZ)];
-  };
+  const clampToWorld = useCallback(
+    ([x, z]: WorldXZ): WorldXZ => {
+      if (!world) return [x, z];
+      const b = worldBounds(world);
+      return [THREE.MathUtils.clamp(x, b.minX, b.maxX), THREE.MathUtils.clamp(z, b.minZ, b.maxZ)];
+    },
+    [world],
+  );
 
   const trees = useMemo(() => (world && collider && terrain ? placeTrees(world, collider, excludeTrees, terrain) : []), [world, collider, excludeTrees, terrain]);
   const streetProps = useMemo(() => (world && collider && terrain ? placeStreetProps(world, collider, excludeTrees, terrain) : { lamps: [], cars: [] }), [world, collider, excludeTrees, terrain]);
@@ -166,12 +191,23 @@ export function useWorldSetup(scene: SceneId) {
     return Object.fromEntries(list.map((d) => [d.id, d])) as Record<WorldDoorId, WorldDoor>;
   }, [layout, prisma, placed]);
 
+  /** Where an NPC can walk: not through buildings, walls, water or the rails, no climbing (routes run both ways). */
+  const npcPassable = useMemo((): Passable | null => {
+    if (!collider || !layout || !terrain || !water) return null;
+    const h = (p: WorldXZ) => stationGroundHeight(layout, p, terrain.groundAt(p[0], p[1]));
+    return (to, from) =>
+      !collider.isBlocked(to, 0.35) &&
+      !isTrackBlocked(layout, to) &&
+      !water.isWater(to) &&
+      (!from || (!bridgeBlocked(layout, to, from) && !bridgeBlocked(layout, from, to) && Math.abs(h(to) - h(from)) <= MAX_CLIMB));
+  }, [collider, layout, terrain, water]);
+
   const npcs = useMemo(() => {
-    if (!world || !collider || !terrain || !layout || !doors) return [];
+    if (!world || !collider || !terrain || !layout || !doors || !npcPassable) return [];
     const ok = (p: WorldXZ) => !collider.isBlocked(p, 1.2) && !isTrackBlocked(layout, p) && terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2 && dist(p, PRISON_AT) > 50;
     const ahead = (d: WorldDoor, k: number): WorldXZ => [d.at[0] + d.outward[0] * k, d.at[1] + d.outward[1] * k];
-    return populate(world, ok, [ahead(doors['station-town'], 22), ahead(doors.prisma, 26), ...(placed ? [placed.savio.wait] : [])]);
-  }, [world, collider, terrain, layout, doors, placed]);
+    return populate(world, ok, [ahead(doors['station-town'], 22), ahead(doors.prisma, 26), ...(placed ? [placed.savio.wait] : [])], npcPassable);
+  }, [world, collider, terrain, layout, doors, placed, npcPassable]);
   const cookSpots = useMemo(() => {
     if (!world || !collider || !terrain || !layout) return [];
     return placeCookSpots(world, (p) => !collider.isBlocked(p, 3) && !isTrackBlocked(layout, p) && terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2);
@@ -238,6 +274,7 @@ export function useWorldSetup(scene: SceneId) {
     // parked cars: 1.75 m × 4.1 m, long side along the car's heading
     for (const car of streetProps.cars) c.box(car.x, car.z, 0.9, 2.08, car.rotation);
     for (const t of trees) c.circle(t.x, t.z, 0.22 * t.scale);
+    for (const q of quarries) for (const r of q.rocks) c.circle(r.at[0], r.at[1], 0.75 * r.size);
     // bus shelters (see BusStopModel): back wall, side panes, bench, sign pole; open towards the road
     for (const b of busStops) {
       const yaw = Math.atan2(b.side[0], b.side[1]);
@@ -270,39 +307,47 @@ export function useWorldSetup(scene: SceneId) {
       }
     }
     return c;
-  }, [streetProps, trees, busStops, terrain]);
+  }, [streetProps, trees, busStops, terrain, quarries]);
   propColRef.current = propCollider;
 
-  return {
-    ready,
-    world,
-    layout,
-    prisma,
-    placed,
-    terrain,
-    collider,
-    doors,
-    groundHeight,
-    extraBlocked,
-    excludeTrees,
-    grassBlocked,
-    trees,
-    streetProps,
-    propCollider,
-    plots,
-    houseColRef,
-    clampToWorld,
-    loot,
-    npcs,
-    cookSpots,
-    busStops,
-    trainStops,
-    stashes,
-    jonneAt,
-    jonneYaw,
-    uglySpots,
-    niceSpots,
-  };
+  // one stable object, so memoised scene layers only re-render when the map really changes
+  return useMemo(
+    () => ({
+      ready,
+      world,
+      layout,
+      prisma,
+      placed,
+      terrain,
+      collider,
+      doors,
+      groundHeight,
+      extraBlocked,
+      water,
+      npcPassable,
+      excludeTrees,
+      grassBlocked,
+      trees,
+      streetProps,
+      propCollider,
+      plots,
+      quarries,
+      houseColRef,
+      clampToWorld,
+      loot,
+      npcs,
+      cookSpots,
+      busStops,
+      trainStops,
+      stashes,
+      jonneAt,
+      jonneYaw,
+      uglySpots,
+      niceSpots,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
+  );
 }
 
 export type WorldSetup = ReturnType<typeof useWorldSetup>;

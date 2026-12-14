@@ -55,10 +55,10 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 ## Mitä pelissä on
 
 - **Kerava 3D:nä:** maasto ja mäet, asema ja lähijuna, radan ylitykset, kadut suojateineen ja jalkakäytävineen, metsät, katulamput, minikartta ja vuorokausirytmi (36 minuutin päivä, ilta, yö ja tähdet).
-- **Kymmenen taitoa:** Voima, Kestävyys, Juoksu, Ruoanlaitto, Kalastus, Hustlaus, Art, Kamppailu, Rakentaminen ja Kyttien pakoilu, tasot 1–99.
+- **Kolmetoista taitoa:** Voima, Kestävyys, Juoksu, Ruoanlaitto, Kalastus, Hustlaus, Art, Kamppailu, Rakentaminen, Puunhakkuu, Louhinta, Käsityö ja Kyttien pakoilu, tasot 1–99.
 - **Liikkuminen jalan:** juoksu, hyppy (välilyönti) ja kieriminen (Shift) omilla animaatioillaan.
 - **Hahmo:** hahmonluonti, parturi, vartalo joka muuttuu treenin mukaan, karma-aura ja kolmannen persoonan kamera.
-- **Sisätilat:** Prisma, Alepa, Motonet, K-Rauta, kuntosali, uimahalli, Ahjo Training Center, parturi, poliisiasema, putka, asema ja tunneli.
+- **Sisätilat:** oma koti, Prisma, Alepa, Motonet, K-Rauta, kuntosali, uimahalli, Ahjo Training Center, parturi, poliisiasema, putka, asema ja tunneli.
 - **Aktiviteetit:** painot, uinti, säkki, Ahjon paini- ja thaiboxing-sparrit (nuolinäppäin oikeaan aikaan tai vastustaja niputtaa sinut ja XP jää pienemmäksi), kahdeksan reseptin kokkaus, vapaalla kädellä maalattavat graffitit ja rakentaminen.
 - **Esineet:** 124 esinettä ja 30-paikkainen reppu. Kaupungissa on 150 löytöpaikkaa, ja pakettipudotukset tuovat aina legendaarisen esineen (Kultainen Rolux, kultainen sorkkarauta, Kultainen Nokka 3310 tai kultaharkko).
 - **Kaupat ja rikollisuus:** ostaminen tai varastaminen, karma, hälytystaso, vartijat, poliisipartiot ja putka. Fiktiivinen katukauppa jengien kanssa, jossa on huijausriski.
@@ -68,6 +68,8 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 - **Autot:** Keravan Autotori Motonetin pihalla (ruosteinen pikkuauto, luotettava farmari ja tuunattu sedan), oma auto tallentuu parkkiin. Viisi korimallia (sedan, pikkuauto, farmari, pakettiauto ja lava-auto) pyöreillä muodoilla, heijastavalla metallimaalilla, laseilla ja kromivanteilla. Pyörät pyörivät, etupyörät kääntyvät ja kori kallistuu kaarteissa ja jarrutuksessa.
 - **Liikenne ja poliisi:** NPC-autot ajavat kaduilla, ja seisovan auton voi varastaa. Poliisi pysäyttää satunnaisesti (todennäköisemmin, jos mukana on paljon kamaa tai auto on varastettu). Jos et pysähdy tai poliisi näkee varkauden, alkaa takaa-ajo, joka päättyy pakoon tai putkaan.
 - **Joukkoliikenne:** bussit pysäkeiltä, lähijuna Keravan ja Savion välillä sekä lipuntarkastajat.
+- **Puunhakkuu ja Louhinta:** kaikki kaupungin puut voi kaataa kirveellä (kuusi, koivu taso 15, mänty 30 ja Keravan 24 suurinta mäntyä ikihonkina tasolla 60). Kahdeksan kivikkoa ja louhosta keskustasta laitakaupungille: harmaakivi, kupari, punagraniitti, rauta, kvartsi, hopea ja kulta (taso 65). Puut kaatuvat ja kivet tyhjenevät muutaman saaliin jälkeen ja palautuvat hetken päästä. Louhiessa voi irrota ametisti, safiiri tai legendaarinen Keravan kristalli, puusta voi pudota linnunpesä. Kirveet ja hakut kolmessa tasossa Motonetista (moottorisaha ja piikkausvasara parhaina).
+- **Käsityö ja oma koti:** työpenkki omalla tontilla ja kotona. Tukit lankuiksi (kuusesta tulee talon rakennuslautoja), kivet laatoiksi, malmi ja polttopuu harkoiksi, ja niistä työkaluja, koruja ja 14 huonekalua. Valmiiseen taloon pääsee sisään: seitsemän paikkaa huonekaluille (sänky, pöytä, tuoli, takka, hylly, kattovalaisin, keittiö). Huonekalut nostavat kodin mukavuutta, joka antaa lisää energiaa levosta ja nostaa vuokraa. Omassa sängyssä voi nukkua.
 - **Tontit ja talot:** 42 ostettavaa tonttia, neljä rakennusvaihetta, seitsemän laajennusta (piha, terassi, aita, eristys, sauna, autotalli ja aurinkopaneelit), maalaus, lepo kotona ja vuokraus. Materiaalit saa Motonetista ja K-Raudasta.
 - **Moninpeli:** tilit, muut pelaajat ja chat, pelaajien välinen kauppa kaksoisvahvistuksella sekä Kerava-Pörssi torilla: tilauskirja, välitystili ja noutolaatikko.
 - **Äänet:** kaikki tehosteet ja ympäristöäänet syntetisoidaan selaimessa, joten äänitiedostoja ei ladata.
@@ -77,7 +79,7 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 - **Selain:** React 19, Vite, TypeScript (strict), Three.js ja React Three Fiber, drei, postprocessing, Web Audio API.
 - **Palvelin:** Node.js 22, Fastify, ws, zod ja PostgreSQL.
 - **Rakenne:**
-  - `src/game/` sisältää pelisäännöt puhtaina, testattavina funktioina, esimerkiksi `game/vehicle/` (autot, liikenne ja poliisi) ja `game/fishing/` (kalat, mutantit ja säteily).
+  - `src/game/` sisältää pelisäännöt puhtaina, testattavina funktioina, esimerkiksi `game/vehicle/` (autot, liikenne ja poliisi) `game/fishing/` (kalat, mutantit ja säteily), `game/gathering/` (puut, kivet ja työkalut) ja `game/crafting/` (reseptit ja huonekalut).
   - `src/components/world/` sisältää 3D-maailman. Pelijärjestelmät ovat hookeja kansiossa `GameWorld/systems/`, ja autojen korimallit ja materiaalit ovat kansiossa `vehicles/`.
   - `src/data/` sisältää esineet ja taidot.
   - `src/audio/` sisältää äänimoottorin.

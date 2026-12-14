@@ -54,7 +54,7 @@ interface PlayerCharacterProps {
   /** Keyboard steering ended at this point. */
   onSteerEnd?: (point: WorldXZ) => void;
   /** Standing still doing something (fishing): face this point and hold the pose. */
-  activity?: { face: WorldXZ; pose: 'fish' } | null;
+  activity?: { face: WorldXZ; pose: 'fish' | 'chop' | 'mine'; period?: number } | null;
 }
 
 
@@ -252,6 +252,17 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         bn.forearmR.rotation.x = -0.7;
         bn.upperArmL.rotation.set(-0.6, -0.35, 0.05);
         bn.forearmL.rotation.x = -0.9;
+      } else if (activity?.pose === 'chop' || activity?.pose === 'mine') {
+        // both hands on the handle: wind up over the shoulder, then a fast strike down
+        const period = activity.period ?? 2;
+        const ph = (performance.now() / 1000 / period) % 1;
+        const k = ph < 0.7 ? ph / 0.7 : 1 - (ph - 0.7) / 0.3; // slow lift, quick hit
+        const up = activity.pose === 'mine' ? -2.6 : -2.2;
+        const lift = -0.5 + (up + 0.5) * k * k;
+        bn.upperArmR.rotation.set(lift, 0.3, -0.1);
+        bn.forearmR.rotation.x = -0.5 - 0.4 * k;
+        bn.upperArmL.rotation.set(lift + 0.15, -0.3, 0.1);
+        bn.forearmL.rotation.x = -0.6 - 0.4 * k;
       }
     }
   });

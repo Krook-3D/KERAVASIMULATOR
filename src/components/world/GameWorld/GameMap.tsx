@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { MutableRefObject } from 'react';
 import type * as THREE from 'three';
 import type { WorldXZ } from '../../../game/world/projection';
@@ -21,7 +22,8 @@ import type { WorldSetup } from './useWorldSetup';
  * landmark exteriors, bus and train stops and the door hotspots.
  * Only rendered once the world is ready.
  */
-export function GameMap({ w, clouds, xray, highQuality, cutscene, playerRef, clockRef, busRun, onGroundClick }: {
+/** The town itself. Memoised: it only re-renders when the map, quality, cutscene or the bus changes. */
+export const GameMap = memo(function GameMap({ w, clouds, xray, highQuality, cutscene, playerRef, clockRef, busRun, onGroundClick }: {
   w: WorldSetup;
   clouds: Cloud[];
   xray: XrayUniforms;
@@ -63,4 +65,4 @@ export function GameMap({ w, clouds, xray, highQuality, cutscene, playerRef, clo
         ))}
     </>
   );
-}
+});

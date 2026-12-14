@@ -6,6 +6,8 @@ import { MAX_RADIATION } from '../fishing/fish';
 import { KARMA_MAX, KARMA_MIN, STEAL_KARMA } from '../shop/shop';
 import { ROINA, STRAIN_DECAY_PER_MIN, strainEffect, type RoinaId } from '../gym/roina';
 import { createPlayer, MAX_ENERGY } from '../player/createPlayer';
+import { FURNITURE, recipeById } from '../crafting/crafting';
+import { levelFromXp } from '../xp/xp';
 import { defaultAppearance, type Appearance } from '../player/appearance';
 
 export interface GameState {
@@ -44,6 +46,8 @@ export type GameAction =
   | { type: 'buyCar'; model: import('../vehicle/cars').CarModelId; color: string; price: number; at: { x: number; z: number; yaw: number } }
   | { type: 'sellCar'; value: number }
   | { type: 'parkCar'; x: number; z: number; yaw: number }
+  | { type: 'craft'; recipeId: string }
+  | { type: 'placeFurniture'; plotId: string; slot: import('../crafting/crafting').FurnitureSlot; itemId: string | null }
   | { type: 'resetGame' };
 
 export const initialGameState: GameState = { player: null };
@@ -187,6 +191,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (!Object.entries(action.ingredients).every(([id, n]) => (p.inventory.find((s) => s.itemId === id)?.quantity ?? 0) >= n)) return state;
       let next = p;
       for (const [id, n] of Object.entries(action.ingredients)) next = removeItem(next, id, n);
+      // a full pack keeps its ingredients rather than losing the dish
+      if (!canAdd(next, action.out)) return state;
       next = addItem(next, action.out, 1);
       return { player: applyReward(next, { skillXp: { cooking: action.xp } }) };
     }
@@ -222,7 +228,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (!p) return state;
       if (p.inventory.some((s) => s.itemId === action.itemId)) return { player: removeItem(p, action.itemId, 1) };
       const equipment = { ...p.equipment };
-      for (const [k, v] of Object.entries(equipment)) if (v === action.itemId) { delete equipment[k as EquipmentSlot]; break; }
+      // a two-handed item is held in both hands: both are freed
+      const both = ITEMS[action.itemId]?.hands === 2;
+      for (const [k, v] of Object.entries(equipment))
+        if (v === action.itemId) {
+          delete equipment[k as EquipmentSlot];
+          if (!both) break;
+        }
       return { player: { ...p, equipment } };
     }
     case 'eatItem': {
@@ -255,6 +267,39 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ...((action.energy ?? 0) < 0 ? { body: { ...(p.body ?? START_BODY), fat: Math.max(0, (p.body ?? START_BODY).fat - fatBurn(-(action.energy ?? 0))) } } : {}),
         },
       };
+    }
+    case 'craft': {
+      // Käsityö at the workbench: uses the materials, gives the product and XP
+      const p = state.player;
+      const rec = recipeById(action.recipeId);
+      if (!p || !rec || levelFromXp(p.skills.crafting?.xp ?? 0) < rec.level) return state;
+      const have = (id: string) => p.inventory.reduce((a, s) => a + (s.itemId === id ? s.quantity : 0), 0);
+      if (Object.entries(rec.needs).some(([id, n]) => have(id) < n)) return state;
+      let next = p;
+      for (const [id, n] of Object.entries(rec.needs)) next = removeItem(next, id, n);
+      if (!canAdd(next, rec.out)) return state;
+      next = obtain(next, rec.out, rec.count);
+      return { player: { ...next, skills: { ...next.skills, crafting: { xp: (next.skills.crafting?.xp ?? 0) + rec.xp } } } };
+    }
+    case 'placeFurniture': {
+      // put a piece in its place at home (the old one goes back in the pack), or take it out
+      const p = state.player;
+      const plot = p?.plots?.[action.plotId];
+      if (!p || !plot) return state;
+      const furniture = { ...plot.furniture };
+      let next = p;
+      const old = furniture[action.slot];
+      if (action.itemId) {
+        const def = FURNITURE[action.itemId];
+        if (!def || def.slot !== action.slot || !p.inventory.some((s) => s.itemId === action.itemId)) return state;
+        next = removeItem(next, action.itemId, 1);
+        furniture[action.slot] = action.itemId;
+      } else delete furniture[action.slot];
+      if (old) {
+        if (!canAdd(next, old)) return state;
+        next = addItem(next, old, 1);
+      }
+      return { player: { ...next, plots: { ...next.plots, [action.plotId]: { ...plot, furniture } } } };
     }
     case 'resetGame':
       return initialGameState;
@@ -347,7 +392,7 @@ function unequip(p: Player, slot: EquipmentSlot): Player {
 }
 
 function applyReward(p: Player, r: Reward): Player {
-  let next: Player = { ...p, xp: p.xp + (r.xp ?? 0), money: p.money + (r.money ?? 0) };
+  let next: Player = { ...p, xp: p.xp + (r.xp ?? 0), money: Math.round((p.money + (r.money ?? 0)) * 100) / 100 };
   if (r.skillXp) {
     const skills = { ...next.skills };
     for (const [id, xp] of Object.entries(r.skillXp)) {

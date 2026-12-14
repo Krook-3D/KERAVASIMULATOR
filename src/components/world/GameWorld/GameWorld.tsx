@@ -1,6 +1,7 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { speakerName } from '../../../game/npc/talk';
 import { describeNpc } from '../../../game/npc/describe';
+import type { Npc } from '../../../game/npc/population';
 import { levelFromXp } from '../../../game/xp/xp';
 import { bodyShape } from '../../../game/player/body';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
@@ -9,6 +10,9 @@ import * as THREE from 'three';
 import type { LngLat } from '../../../types/game';
 import { lngLatToWorld, worldToLngLat, type WorldXZ } from '../../../game/world/projection';
 import { stationGroundHeight, toWorld, INTRO_DOOR_X } from '../../../game/world/station';
+import { needsRescue, SAVIO_RESCUE_RADIUS } from '../../../game/world/spawn';
+import { SAVIO_TRAVEL_ENABLED } from '../../../game/world/savio';
+import { inBounds, worldBounds } from '../../../game/world/worldData';
 import { NO_INTRO_START } from '../../../game/world/trainSchedule';
 import { INSPECTOR_NAME, INTRO_TIMES, type IntroLine } from '../../../game/world/intro';
 import { INTERIORS, PLAYER_BARS, POLICE_BARS, RectCollider, type Link, type SceneId } from '../../../game/interiors/interiors';
@@ -22,6 +26,12 @@ import { useSoundscape } from './systems/useSoundscape';
 import { useDriving } from './systems/useDriving';
 import { useTraffic } from './systems/useTraffic';
 import { useFishing } from './systems/useFishing';
+import { useGathering } from './systems/useGathering';
+import { useCrafting } from './systems/useCrafting';
+import { useHome } from './systems/useHome';
+import { GatheringLayer } from '../GatheringLayer';
+import { GatherHud } from './hud/GatherHud';
+import { ITEMS } from '../../../data/items';
 import { FishingLayer } from '../FishingLayer';
 import { FishingHud } from './hud/FishingHud';
 import { BoutHud } from './hud/BoutHud';
@@ -153,6 +163,27 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       positionRef.current.set(door[0], 0.55, door[1]);
     }
   }, [layout]);
+  // A save that points somewhere no longer reachable (into a building or a
+  // pond, off the map, Savio) starts at the station's town door instead.
+  const rescued = useRef(false);
+  useEffect(() => {
+    const { world, collider, doors: d, placed, water } = w;
+    if (rescued.current || cutscene || inJail || !world || !collider || !d || !placed || !water) return;
+    rescued.current = true;
+    const p: WorldXZ = [positionRef.current.x, positionRef.current.z];
+    const bounds = worldBounds(world);
+    const savio = placed.savio.centre;
+    const bad = needsRescue(p, {
+      blocked: (q) => collider.isBlocked(q) || w.extraBlocked(q),
+      inBounds: (q) => inBounds(bounds, q),
+      offLimits: SAVIO_TRAVEL_ENABLED ? undefined : (q) => Math.hypot(q[0] - savio[0], q[1] - savio[1]) < SAVIO_RESCUE_RADIUS,
+    });
+    if (!bad) return;
+    const door = d['station-town'];
+    const at: WorldXZ = [door.at[0] + door.outward[0] * 4, door.at[1] + door.outward[1] * 4];
+    positionRef.current.set(at[0], w.groundHeight(at), at[1]);
+    onMove(worldToLngLat(at));
+  }, [w, cutscene, inJail, onMove]);
   const finishIntro = useCallback(
     (p: WorldXZ) => {
       setCutscene(false);
@@ -181,8 +212,15 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
     },
     [layout, terrain, onMove],
   );
+  /** Where leaving your home puts you (the door of the house you went into). */
+  const homeExitRef = useRef<() => WorldXZ | null>(() => null);
   const goTo = useCallback(
     (link: Link) => {
+      if (link.scene === 'world' && link.door === 'home') {
+        const p = homeExitRef.current();
+        if (p) teleport('world', p);
+        return;
+      }
       if (link.scene === 'world') {
         const d = doors?.[link.door];
         if (!d) return;
@@ -227,7 +265,10 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
   const graffiti = useGraffiti(ctx, w, npcLive, shop.toPutka);
   const stash = useStashes(ctx, shop.toPutka);
   const roina = useRoina(ctx);
-  const building = useBuilding(ctx, w);
+  const crafting = useCrafting(ctx);
+  const home = useHome(ctx, w, crafting.openBench);
+  homeExitRef.current = home.exitPoint;
+  const building = useBuilding(ctx, w, crafting.openBench);
   const barber = useBarber(ctx, color);
   usePolicePatrol(ctx, { doors, alert: shop.alert, occupied: training.busy || transit.riding || !!stash.chase || !!graffiti.painting, toPutka: shop.toPutka });
   // NPC talk walks you up to the NPC with the click handler defined below.
@@ -249,8 +290,9 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
   /** Clicks, keys and steering are ignored while true (cutscene, dialogue, training, riding, painting, chase). */
   const drive = useDriving(ctx, w);
   const fishing = useFishing(ctx, w);
+  const gathering = useGathering(ctx, w);
   const traffic = useTraffic(ctx, w, drive, shop.toPutka, training.busy || transit.riding || !!stash.chase || !!graffiti.painting || !!escapeMash.mash);
-  const inputLocked = !!porssi || cutscene || !!dialogue || fading || training.busy || transit.riding || !!graffiti.painting || !!stash.chase || !!talk.gang || !!building.job || !!escapeMash.mash || drive.driving || !!fishing.session;
+  const inputLocked = !!porssi || cutscene || !!dialogue || fading || training.busy || transit.riding || !!graffiti.painting || !!stash.chase || !!talk.gang || !!building.job || !!escapeMash.mash || drive.driving || !!fishing.session || !!gathering.session || !!crafting.job;
   /** Close all open panels when the player walks off. */
   const closePanels = () => {
     transit.setAtBusStop(null);
@@ -293,7 +335,8 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       openPorssi: setPorssi,
       drop: drops.drop,
       openDrop: drops.openDrop,
-      extraSpots: [...drive.spots, ...traffic.stealSpots, ...fishing.spotsList],
+      extraSpots: [...drive.spots, ...traffic.stealSpots, ...fishing.spotsList, ...gathering.spots, ...home.doorSpots],
+      interiorSpots: home.roomSpots,
       plotsOwned: building.owned,
     },
     {
@@ -304,8 +347,12 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       onArrived: talk.arrived,
     },
   );
-  const { onGroundClick } = interaction;
-  groundClickRef.current = onGroundClick;
+  // A stable handle on the latest click handler: the memoised map layers keep it and never re-render for it.
+  groundClickRef.current = interaction.onGroundClick;
+  const onGroundClick = useCallback((p: WorldXZ) => groundClickRef.current(p), []);
+  const npcClickRef = useRef(talk.onNpcClick);
+  npcClickRef.current = talk.onNpcClick;
+  const onNpcClick = useCallback((n: Npc) => npcClickRef.current(n), []);
 
   // ------------------------------------------------------------ keyboard + mouse-look controls
   const controlRef = useRef(createControls());
@@ -409,8 +456,10 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
     const def = INTERIORS[scene];
     let solids = scene === 'prison' && jailStep < JAILBREAK_STEP.escape ? [...def.solids, PLAYER_BARS] : def.solids;
     if (scene === 'police' && shop.putkaUntil !== null) solids = [...solids, POLICE_BARS];
+    if (scene === 'home') solids = [...solids, ...home.solids];
     return new RectCollider(solids);
-  }, [scene, jailStep, shop.putkaUntil]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, jailStep, shop.putkaUntil, JSON.stringify(home.solids)]);
   const appearance = player?.appearance;
   const strengthLv = levelFromXp(player?.skills.strength?.xp ?? 0);
   const { fat: bodyFat, muscle: bodyMuscle } = bodyShape(player?.body, strengthLv);
@@ -500,7 +549,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
         {w.ready && (
           <group visible={inWorld}>
             <GameMap w={w} clouds={clouds} xray={xray} highQuality={highQuality} cutscene={cutscene} playerRef={positionRef} clockRef={clockRef} busRun={transit.busRun} onGroundClick={onGroundClick} />
-            <NPCLayer npcs={w.npcs} live={npcLive} terrain={terrain!} cutscene={cutscene} clockRef={clockRef} playerRef={positionRef} talkingId={talk.talkingId} onTalk={talk.onNpcClick} />
+            <NPCLayer npcs={w.npcs} live={npcLive} terrain={terrain!} cutscene={cutscene} clockRef={clockRef} playerRef={positionRef} talkingId={talk.talkingId} onTalk={onNpcClick} />
             <PorssiPavilion groundAt={remoteGround} playerRef={positionRef} onUse={(tab) => interaction.onGroundClick(tab === 'npc' ? PORSSI_STALL : PORSSI_COUNTER)} />
             {drive.lot && <CarLot lot={drive.lot} groundAt={(x, z) => w.groundHeight([x, z])} />}
             {state.player?.car && (
@@ -534,6 +583,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
                 onSpeed={drive.onSpeed}
               />
             )}
+            <GatheringLayer quarries={w.quarries} minedIds={gathering.minedIds} trees={w.trees} groundAt={(x, z) => w.groundHeight([x, z])} />
             <FishingLayer session={fishing.session} spots={fishing.spots} playerRef={positionRef} waterY={(p) => w.groundHeight(p)} />
             {traffic.lanes.length > 0 && (
               <TrafficLayer
@@ -585,6 +635,8 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
             onCaught={jailbreak.onCaught}
             onFiled={jailbreak.onFiled}
             onGroundClick={onGroundClick}
+            homeFurniture={home.furniture}
+            homeColor={home.state?.color}
             shelf={{
               shelves: shop.shop?.shelves ?? [],
               picked: shop.picked,
@@ -617,14 +669,14 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           auraVisible={playerVisible && !cutscene}
           karma={player?.karma ?? 0}
           markerY={inWorld ? positionRef.current.y : 0}
-          held={{ handL: player?.equipment.handL, handR: player?.equipment.handR }}
+          held={gathering.session ? { handL: ITEMS[gathering.session.tool.item]?.hands === 2 ? gathering.session.tool.item : player?.equipment.handL, handR: gathering.session.tool.item } : { handL: player?.equipment.handL, handR: player?.equipment.handR }}
           onArrive={interaction.onArrive}
           controlRef={controlRef}
           canSteer={!inputLocked}
           onSteerStart={onSteerStart}
           onSteerEnd={onSteerEnd}
           onLockChange={setPointerLocked}
-          activity={fishing.session ? { face: fishing.session.spot.water, pose: 'fish' } : null}
+          activity={fishing.session ? { face: fishing.session.spot.water, pose: 'fish' } : gathering.session ? { face: gathering.session.at, pose: gathering.session.src.skill === 'mining' ? 'mine' : 'chop', period: gathering.session.tool.swing } : null}
         />
       </Canvas>
       {pointerLocked && !cutscene && <div className="crosshair" aria-hidden />}
@@ -647,9 +699,16 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           <div className="build-progress__bar"><span style={{ width: `${Math.round(building.progress * 100)}%` }} /></div>
         </div>
       )}
+      {crafting.job && (
+        <div className="build-progress">
+          <div>🛠️ {ITEMS[crafting.job.recipe.out]?.name ?? crafting.job.recipe.out}{crafting.job.left ? ` (vielä ${crafting.job.left})` : ''}… <small>Esc lopettaa</small></div>
+          <div className="build-progress__bar"><span style={{ width: `${Math.round(crafting.progress * 100)}%` }} /></div>
+        </div>
+      )}
       {!cutscene && nearSpot && !inputLocked && <div className="use-prompt"><kbd>E</kbd> Käytä</div>}
 
       {training.fightActive?.total ? <BoutHud f={training.fightActive} /> : null}
+      {gathering.session && <GatherHud session={gathering.session} level={gathering.level} onStop={gathering.stop} />}
       {fishing.session && <FishingHud session={fishing.session} level={fishing.level} onStop={fishing.stop} onStrike={fishing.strike} />}
       {drive.driving && (
         <div className="speedo">

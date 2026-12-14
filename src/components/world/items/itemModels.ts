@@ -47,6 +47,13 @@ const MODELS: Record<string, () => Part[]> = {
   hopearasia: () => [[box(0.08, 0.1, 0.018), '#d0d4da', [0, -0.05, 0], undefined, { metal: 1, rough: 0.2 }]],
   nokka3310: () => [[box(0.05, 0.11, 0.022), '#2c4a7a', [0, -0.055, 0]], [box(0.034, 0.03, 0.002), '#9fc79a', [0, -0.035, 0.012], undefined, { emissive: '#2a3a20' }]],
   timanttisormus: () => [[new THREE.TorusGeometry(0.02, 0.004, 8, 18), '#ffc93c', [0, -0.03, 0], undefined, GOLD], [new THREE.OctahedronGeometry(0.012), '#e8f6ff', [0, -0.005, 0], undefined, { metal: 0.2, rough: 0, emissive: '#5a7a90' }]],
+  // Puunhakkuu and Louhinta tools: handle from the grip down, head at the far end
+  kirves: () => [[cyl(0.016, 0.5, 0.019), '#b98a52', [0, -0.2, 0], undefined, { rough: 0.7 }], [box(0.03, 0.07, 0.14), '#5f656d', [0, -0.44, 0.05], undefined, STEEL], [box(0.032, 0.1, 0.012), '#d6dae0', [0, -0.44, 0.125], undefined, STEEL]],
+  metsurinkirves: () => [[cyl(0.017, 0.72, 0.02), '#d8b070', [0, -0.3, 0], undefined, { rough: 0.6 }], [box(0.03, 0.08, 0.16), '#c8312b', [0, -0.64, 0.05]], [box(0.032, 0.12, 0.014), '#d6dae0', [0, -0.64, 0.135], undefined, STEEL]],
+  moottorisaha: () => [[box(0.12, 0.16, 0.24), '#e8731c', [0, -0.06, 0]], [box(0.02, 0.48, 0.07), '#9aa0a8', [0, -0.38, 0.03], undefined, STEEL], [cyl(0.03, 0.02, 0.03, 12), '#2a2d33', [0, -0.62, 0.03], [0, 0, Math.PI / 2]]],
+  hakku: () => [[cyl(0.017, 0.62, 0.02), '#8a6a44', [0, -0.25, 0], undefined, { rough: 0.7 }], [new THREE.ConeGeometry(0.02, 0.24, 6), '#4a4f56', [0, -0.56, 0.12], [Math.PI / 2, 0, 0], STEEL], [new THREE.ConeGeometry(0.02, 0.2, 6), '#4a4f56', [0, -0.56, -0.1], [-Math.PI / 2, 0, 0], STEEL]],
+  terashakku: () => [[cyl(0.017, 0.66, 0.02), '#2a2d33', [0, -0.27, 0]], [new THREE.ConeGeometry(0.022, 0.26, 6), '#c0c4ca', [0, -0.6, 0.13], [Math.PI / 2, 0, 0], STEEL], [new THREE.ConeGeometry(0.022, 0.22, 6), '#c0c4ca', [0, -0.6, -0.11], [-Math.PI / 2, 0, 0], STEEL]],
+  piikkausvasara: () => [[box(0.1, 0.1, 0.32), '#1a5fb4', [0, -0.05, 0]], [cyl(0.045, 0.24), '#2a2d33', [0, -0.22, 0]], [cyl(0.014, 0.22, 0.008), '#c0c4ca', [0, -0.44, 0], undefined, STEEL]],
   kultasorkkarauta: () => [[cyl(0.012, 0.62), '#ffc93c', [0, -0.25, 0], undefined, GOLD], [box(0.025, 0.06, 0.012), '#ffc93c', [0, -0.56, 0.025], [0.6, 0, 0], GOLD]],
   kultanokka: () => [[box(0.05, 0.11, 0.022), '#ffc93c', [0, -0.055, 0], undefined, GOLD], [box(0.034, 0.03, 0.002), '#9fc79a', [0, -0.035, 0.012], undefined, { emissive: '#2a3a20' }]],
   kultakello: () => [[cyl(0.024, 0.012, 0.024, 20), '#ffc93c', [0, -0.05, 0], [Math.PI / 2, 0, 0], GOLD], [cyl(0.019, 0.002, 0.019, 20), '#10331f', [0, -0.05, 0.007], [Math.PI / 2, 0, 0], { metal: 0.3, rough: 0.1 }], [box(0.022, 0.12, 0.006), '#ffc93c', [0, -0.05, -0.004], undefined, GOLD]],
