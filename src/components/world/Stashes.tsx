@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { PlacedStash } from '../../game/quests/stashes';
 import type { WorldXZ } from '../../game/world/projection';
+import { alongPath, findPath, pathLength, type Passable } from '../../game/world/nav';
 import { Box } from './interiors/kit';
 import { Humanoid, type HumanBones, type Outfit } from './humanoid/Humanoid';
 import { poseLocomotion, resetPose } from './humanoid/animate';
@@ -104,8 +105,16 @@ export const crewThug = (colour: string, i: number): Outfit => ({
 });
 const HIKER: Outfit = { top: '#f28c28', legs: '#3c4a63', shoes: '#5a3a22', hair: '#a8794a', hairStyle: 'ponytail', hat: 'cap', hatColor: '#2e9e5b', accent: '#ffd23f', style: 'jacket', backpack: true, glasses: true };
 
-function Runner({ from, offset, outfit, playerRef, t0, clockRef, groundAt }: {
+/** Run speed along a path (m/s); long detours are run faster so they still arrive in about RUN_TIME. */
+const RUN_SPEED = 6;
+const RUN_TIME = 4;
+/** How far from the player the runners stop. */
+const STOP_SHORT = 2.2;
+
+function Runner({ from, path, offset, outfit, playerRef, t0, clockRef, groundAt }: {
   from: WorldXZ;
+  /** A walkable way to the player (around buildings); without it they run straight. */
+  path: WorldXZ[] | null;
   offset: number;
   outfit: Outfit;
   playerRef: MutableRefObject<THREE.Vector3>;
@@ -116,14 +125,30 @@ function Runner({ from, offset, outfit, playerRef, t0, clockRef, groundAt }: {
   const g = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
   const phase = useRef(0);
+  const run = useMemo(() => (path ? { path, total: Math.max(0, pathLength(path) - STOP_SHORT) } : null), [path]);
   useFrame((_, dt) => {
     const m = g.current;
     if (!m) return;
     const pl = playerRef.current;
-    const k = Math.min(1, (clockRef.current - t0) / 4);
+    if (run) {
+      const s = Math.min(run.total, (clockRef.current - t0) * Math.max(RUN_SPEED, run.total / RUN_TIME));
+      const at = alongPath(run.path, s);
+      // side by side across the direction of travel
+      const x = at.p[0] + Math.cos(at.yaw) * offset, z = at.p[1] - Math.sin(at.yaw) * offset;
+      m.position.set(x, groundAt(x, z), z);
+      const running = s < run.total;
+      m.rotation.y = running ? at.yaw : Math.atan2(pl.x - x, pl.z - z);
+      phase.current += dt * 13 * (running ? 1 : 0);
+      if (bones.current) {
+        resetPose(bones.current);
+        poseLocomotion(bones.current, phase.current, running ? 1 : 0, clockRef.current);
+      }
+      return;
+    }
+    const k = Math.min(1, (clockRef.current - t0) / RUN_TIME);
     const dx = pl.x - from[0], dz = pl.z - from[1];
     const d = Math.hypot(dx, dz) || 1;
-    const stop = 1 - 2.2 / d;
+    const stop = 1 - STOP_SHORT / d;
     const kk = Math.min(k, stop);
     const sx = -dz / d * offset, sz = dx / d * offset;
     const x = from[0] + dx * kk + sx, z = from[1] + dz * kk + sz;
@@ -144,7 +169,7 @@ function Runner({ from, offset, outfit, playerRef, t0, clockRef, groundAt }: {
 }
 
 /** The stash owners coming for you. */
-export function Pursuers({ owner, outfits, from, t0, playerRef, clockRef, groundAt }: {
+export function Pursuers({ owner, outfits, from, t0, playerRef, clockRef, groundAt, passable }: {
   owner?: PlacedStash['owner'];
   /** Explicit outfits (a crew coming at you); otherwise picked by `owner`. */
   outfits?: Outfit[];
@@ -153,12 +178,20 @@ export function Pursuers({ owner, outfits, from, t0, playerRef, clockRef, ground
   playerRef: MutableRefObject<THREE.Vector3>;
   clockRef: MutableRefObject<number>;
   groundAt: (x: number, z: number) => number;
+  /** The world's walkability test: with it the crew runs round buildings instead of through them. */
+  passable?: Passable | null;
 }) {
+  // one path for the whole crew, to where the player stood when they set off
+  const path = useMemo(() => {
+    if (!passable) return null;
+    const pl = playerRef.current;
+    return findPath(from, [pl.x, pl.z], passable, { margin: 40, maxNodes: 15000 });
+  }, [from, t0, passable]);
   const crew = useMemo(() => outfits ?? (owner === 'police' ? [COP, { ...COP, hairStyle: 'short' as const }] : owner === 'criminals' ? [THUG, { ...THUG, top: '#3c4a63', hat: 'cap' as const }] : [HIKER]), [owner, outfits]);
   return (
     <group>
       {crew.map((o, i) => (
-        <Runner key={i} from={from} offset={(i - (crew.length - 1) / 2) * 1.4} outfit={o} playerRef={playerRef} t0={t0} clockRef={clockRef} groundAt={groundAt} />
+        <Runner key={i} from={from} path={path} offset={(i - (crew.length - 1) / 2) * 1.4} outfit={o} playerRef={playerRef} t0={t0} clockRef={clockRef} groundAt={groundAt} />
       ))}
     </group>
   );

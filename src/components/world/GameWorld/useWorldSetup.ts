@@ -16,6 +16,7 @@ import { SITES } from '../../../game/world/sites';
 import { placeBusStops, type BusStop } from '../../../game/world/transit';
 import { BuildingCollider } from '../../../game/world/collision';
 import { WaterIndex, waterBlocks } from '../../../game/world/water';
+import type { Passable } from '../../../game/world/nav';
 import {
   bridgeBlocked,
   clearStationArea,
@@ -187,12 +188,23 @@ export function useWorldSetup(scene: SceneId) {
     return Object.fromEntries(list.map((d) => [d.id, d])) as Record<WorldDoorId, WorldDoor>;
   }, [layout, prisma, placed]);
 
+  /** Where an NPC can walk: not through buildings, walls, water or the rails, no climbing (routes run both ways). */
+  const npcPassable = useMemo((): Passable | null => {
+    if (!collider || !layout || !terrain || !water) return null;
+    const h = (p: WorldXZ) => stationGroundHeight(layout, p, terrain.groundAt(p[0], p[1]));
+    return (to, from) =>
+      !collider.isBlocked(to, 0.35) &&
+      !isTrackBlocked(layout, to) &&
+      !water.isWater(to) &&
+      (!from || (!bridgeBlocked(layout, to, from) && !bridgeBlocked(layout, from, to) && Math.abs(h(to) - h(from)) <= MAX_CLIMB));
+  }, [collider, layout, terrain, water]);
+
   const npcs = useMemo(() => {
-    if (!world || !collider || !terrain || !layout || !doors) return [];
+    if (!world || !collider || !terrain || !layout || !doors || !npcPassable) return [];
     const ok = (p: WorldXZ) => !collider.isBlocked(p, 1.2) && !isTrackBlocked(layout, p) && terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2 && dist(p, PRISON_AT) > 50;
     const ahead = (d: WorldDoor, k: number): WorldXZ => [d.at[0] + d.outward[0] * k, d.at[1] + d.outward[1] * k];
-    return populate(world, ok, [ahead(doors['station-town'], 22), ahead(doors.prisma, 26), ...(placed ? [placed.savio.wait] : [])]);
-  }, [world, collider, terrain, layout, doors, placed]);
+    return populate(world, ok, [ahead(doors['station-town'], 22), ahead(doors.prisma, 26), ...(placed ? [placed.savio.wait] : [])], npcPassable);
+  }, [world, collider, terrain, layout, doors, placed, npcPassable]);
   const cookSpots = useMemo(() => {
     if (!world || !collider || !terrain || !layout) return [];
     return placeCookSpots(world, (p) => !collider.isBlocked(p, 3) && !isTrackBlocked(layout, p) && terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2);
@@ -307,6 +319,7 @@ export function useWorldSetup(scene: SceneId) {
     groundHeight,
     extraBlocked,
     water,
+    npcPassable,
     excludeTrees,
     grassBlocked,
     trees,

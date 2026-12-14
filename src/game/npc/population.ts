@@ -3,6 +3,7 @@ import type { WorldXZ } from '../world/projection';
 import type { Road, WorldData } from '../world/worldData';
 import { ROAD_WIDTH } from '../world/worldData';
 import { createRng } from '../world/random';
+import { repairRoute, type Passable } from '../world/nav';
 
 /**
  * Ambient town life: street-youth crews hanging out at corners, ordinary
@@ -158,8 +159,10 @@ export function onRoute(route: WorldXZ[], total: number, s: number): { p: WorldX
 /**
  * Build the town's population. `ok` filters standing spots (not inside
  * buildings, not on rails); crews snap their hangouts near the given spots.
+ * With `passable`, walking routes are checked leg by leg and steered around
+ * buildings, walls, water and rails (or cut short where there is no way).
  */
-export function populate(world: WorldData, ok: (p: WorldXZ) => boolean, extraHangouts: WorldXZ[] = []): Npc[] {
+export function populate(world: WorldData, ok: (p: WorldXZ) => boolean, extraHangouts: WorldXZ[] = [], passable?: Passable): Npc[] {
   const rng = createRng(77001);
   const npcs: Npc[] = [];
   let n = 0;
@@ -192,7 +195,8 @@ export function populate(world: WorldData, ok: (p: WorldXZ) => boolean, extraHan
   const walkers = 90;
   for (let i = 0, tries = 0; i < walkers && roads.length && tries < walkers * 6; tries++) {
     const r = pick(rng, roads);
-    const route = pavementRoute(r, rng, 160);
+    const raw = pavementRoute(r, rng, 160);
+    const route = raw && passable ? repairRoute(raw, passable) : raw;
     if (!route || !ok(route[0]!)) continue;
     const v = rng();
     const kind: NpcKind = v < 0.55 ? 'citizen' : v < 0.72 ? 'family' : v < 0.85 ? 'jogger' : 'elder';
