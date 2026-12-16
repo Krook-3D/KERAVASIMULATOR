@@ -38,6 +38,10 @@ export interface Crossing {
    * `back` metres, across the main road, and nothing beyond.
    */
   back?: number;
+  /** For a side street (`back` set): the crossing whose ramp it joins. Its road stays authoritative inside its own width. */
+  host?: Crossing;
+  /** For a main crossing: the side streets joining its ramps. */
+  feeders?: Crossing[];
 }
 
 /** Road deck height above the rails on a bridge, and road depth in an underpass. */
@@ -193,11 +197,26 @@ export function findFeeders(world: Pick<WorldData, 'roads'>, crossings: Crossing
           if (Math.abs(dir[0] * c.dir[0] + dir[1] * c.dir[1]) > 0.7) continue; // runs along the ramp: part of it
           const [qs, qd] = crossingLocal(c, q);
           if (Math.abs(qd) <= c.halfWidth + 1 && Math.abs(qs) < c.span + c.ramp) continue;
+          // The side street starts where it leaves the main road's edge, at the main road's height there:
+          // inside the edge the main ramp decides the height, so the two meet without a step.
+          const [s0, d0] = crossingLocal(c, pts[i]!);
+          const dd = dir[0] * -c.dir[1] + dir[1] * c.dir[0], ds = dir[0] * c.dir[0] + dir[1] * c.dir[1];
+          const edge = wallOffset(c);
+          const t = Math.abs(dd) < 1e-3 ? 0 : Math.max(0, (Math.sign(dd) * edge - d0) / dd);
+          const sExit = s0 + ds * t;
+          if (Math.abs(sExit) <= c.span || Math.abs(sExit) >= c.span + c.ramp) continue;
+          const exitLift = c.lift * liftProfile(c, sExit);
+          if (Math.abs(exitLift) < 0.5) continue;
+          const at: WorldXZ = [pts[i]![0] + dir[0] * t, pts[i]![1] + dir[1] * t];
           const halfWidth = ROAD_WIDTH[road.kind] / 2 + (road.kind === 'path' ? 0.8 : SIDEWALK);
-          out.push({
-            kind: c.kind, at: pts[i]!, dir, railDir: c.railDir, halfWidth, span: 0,
-            ramp: Math.abs(lift) / FEEDER_GRADE * 1.6, lift, road: road.kind, base: c.base, back: c.halfWidth + 0.5,
-          });
+          // OSM often has the same junction twice (both ways ending at one node): one feeder is enough
+          if (out.some((f) => f.host === c && Math.hypot(f.at[0] - at[0], f.at[1] - at[1]) < 1 && f.dir[0] * dir[0] + f.dir[1] * dir[1] > 0.9)) continue;
+          const f: Crossing = {
+            kind: c.kind, at, dir, railDir: c.railDir, halfWidth, span: 0,
+            ramp: Math.abs(exitLift) / FEEDER_GRADE * 1.6, lift: exitLift, road: road.kind, base: c.base, back: 1, host: c,
+          };
+          out.push(f);
+          (c.feeders ??= []).push(f);
         }
       }
     }
@@ -241,14 +260,47 @@ export function crossingLocal(c: Crossing, p: WorldXZ): [number, number] {
  * width, fading out over a few metres to the sides (the walls hide the edge).
  */
 export function crossingLift(c: Crossing, p: WorldXZ, wide = c.kind === 'over'): number {
-  if (c.kind === 'end') return 0;
+  if (c.kind === 'end' || onHostRoad(c, p)) return 0;
   const [s, d] = crossingLocal(c, p);
   // full height out to `full`, then fading over `fade` metres
   const full = wide ? WIDE_FULL : 0.5, fade = wide ? WIDE_FADE : 4.5;
   const side = Math.abs(d) - c.halfWidth - full;
   if (side > fade) return 0;
   const lat = side <= 0 ? 1 : 1 - side / fade;
-  return c.lift * liftProfile(c, s) * lat;
+  return besideHost(c, p, c.lift * liftProfile(c, s) * lat, (q) => crossingLift(c.host!, q, true));
+}
+
+/** Steepest the ground may rise (or fall) away from a main road's edge where a side street's bank meets it. */
+const BANK_SLOPE = 0.6;
+
+/**
+ * A side street's ramp and bank beside the main road it joins: its height
+ * (lift `l`) may differ from the main road's ramp at the main road's edge by
+ * at most BANK_SLOPE per metre away from that edge. The side street starts
+ * at the main road's height where it leaves it, but its bank spreads along
+ * the main road, where the main ramp is already higher or lower: without this
+ * the bank stood as a cliff along the main road's edge.
+ */
+function besideHost(c: Crossing, p: WorldXZ, l: number, hostLift: (p: WorldXZ) => number): number {
+  const host = c.host;
+  if (!host || l === 0) return l;
+  const [, d] = crossingLocal(host, p);
+  const away = Math.max(0, Math.abs(d) - wallOffset(host));
+  const h = hostLift(p);
+  return c.lift > 0 ? Math.min(l, Math.max(0, h + away * BANK_SLOPE)) : Math.max(l, Math.min(0, h - away * BANK_SLOPE));
+}
+
+/**
+ * Is p on the main road that side street c joins? The main road's own ramp
+ * decides the height there: a side street's level (taken at one point of the
+ * ramp) must not lay a flat shelf across a sloping ramp, which turned the
+ * approach into a staircase of plateaus and drops.
+ */
+function onHostRoad(c: Crossing, p: WorldXZ): boolean {
+  const host = c.host;
+  if (!host) return false;
+  const [s, d] = crossingLocal(host, p);
+  return Math.abs(d) <= wallOffset(host) && Math.abs(s) <= host.span + host.ramp;
 }
 
 /** The road edge: where the parapets and retaining walls stand. */
@@ -261,12 +313,20 @@ export const wallOffset = (c: Crossing) => c.halfWidth + 0.25;
  * instead of being lifted onto the deck.
  */
 export function walkLift(c: Crossing, p: WorldXZ): number {
-  if (c.kind === 'end') return 0;
+  if (c.kind === 'end' || onHostRoad(c, p)) return 0;
   const [s, d] = crossingLocal(c, p);
   const beside = Math.abs(d) > wallOffset(c);
-  if (c.kind === 'under') return beside ? 0 : c.lift * liftProfile(c, s);
+  if (c.kind === 'under') return beside ? 0 : besideHost(c, p, c.lift * liftProfile(c, s), (q) => walkLift(c.host!, q));
   if (beside && Math.abs(s) < c.span) return 0;
+  // the bank beside the walls is earth; a side street leaving the ramp runs down its own gentler ramp through it
+  if (beside && c.feeders?.some((f) => onFeederRoad(f, p))) return 0;
   return crossingLift(c, p, true);
+}
+
+/** Is p on the road surface of side street f (along its ramp, within its width)? */
+function onFeederRoad(f: Crossing, p: WorldXZ): boolean {
+  const [s, d] = crossingLocal(f, p);
+  return s >= 0 && s <= f.ramp && Math.abs(d) <= f.halfWidth;
 }
 
 /** The terrain grid (6 m) carves and raises wider than the road so its coarse mesh never pokes through the road. */

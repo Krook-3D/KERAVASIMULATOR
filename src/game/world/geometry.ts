@@ -288,6 +288,8 @@ interface Ribbons {
   indices: number[];
   /** Optional (u along, v across) in metres, for patterned surfaces like paving. */
   uv?: number[];
+  /** Vertex ranges [from, to) draped on the ground under a bridge deck instead of the walking surface. */
+  low?: [number, number][];
 }
 
 const newRibbons = (withUv = false): Ribbons => ({ positions: [], indices: [], ...(withUv ? { uv: [] } : {}) });
@@ -336,15 +338,69 @@ function addFace(out: Ribbons, points: WorldXZ[], offset: number, y0: number, y1
   }
 }
 
-/** Splits a polyline into the pieces outside `cut` (gaps where cut(p) is true). */
-function splitWhere(points: WorldXZ[], cut: (p: WorldXZ) => boolean): WorldXZ[][] {
+/** Splits a polyline into the pieces outside `cut` (gaps where cut(p, i) is true). */
+function splitWhere(points: WorldXZ[], cut: (p: WorldXZ, i: number) => boolean): WorldXZ[][] {
   const pieces: WorldXZ[][] = [[]];
-  for (const p of points) {
-    if (cut(p)) {
+  points.forEach((p, i) => {
+    if (cut(p, i)) {
       if (pieces[pieces.length - 1]!.length) pieces.push([]);
     } else pieces[pieces.length - 1]!.push(p);
-  }
+  });
   return pieces.filter((q) => q.length >= 2);
+}
+
+/** Unit left normal of a polyline at vertex i (averaged over the two segments meeting there). */
+function normalAt(points: WorldXZ[], i: number): WorldXZ {
+  const a = points[Math.max(0, i - 1)]!, b = points[Math.min(points.length - 1, i + 1)]!;
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const l = Math.hypot(dx, dz) || 1;
+  return [-dz / l, dx / l];
+}
+
+const ASPHALT_CELL = 40;
+
+/**
+ * Where the car roads' asphalt is, by road. OSM ways that meet without a
+ * shared node, merge at a shallow angle or run as dual carriageways overlap:
+ * one road's raised sidewalk and curbs then ran straight across the other's
+ * asphalt. Sidewalks stop wherever they would lie on another road.
+ */
+class AsphaltIndex {
+  private cells = new Map<string, { a: WorldXZ; b: WorldXZ; half: number; road: Road }[]>();
+  constructor(roads: Road[]) {
+    for (const r of roads) {
+      if (r.kind !== 'major' && r.kind !== 'street') continue;
+      const half = ROAD_WIDTH[r.kind] / 2;
+      for (let i = 0; i < r.points.length - 1; i++) {
+        const a = r.points[i]!, b = r.points[i + 1]!;
+        const seg = { a, b, half, road: r };
+        for (let cx = Math.floor((Math.min(a[0], b[0]) - half) / ASPHALT_CELL); cx <= Math.floor((Math.max(a[0], b[0]) + half) / ASPHALT_CELL); cx++)
+          for (let cz = Math.floor((Math.min(a[1], b[1]) - half) / ASPHALT_CELL); cz <= Math.floor((Math.max(a[1], b[1]) + half) / ASPHALT_CELL); cz++) {
+            const k = `${cx},${cz}`;
+            const l = this.cells.get(k);
+            if (l) l.push(seg);
+            else this.cells.set(k, [seg]);
+          }
+      }
+    }
+  }
+  /** Is p within `margin` of the asphalt of a car road other than `self`? */
+  near(p: WorldXZ, self: Road, margin: number): boolean {
+    return this.onOther(p, self, margin);
+  }
+  /** Is p on the asphalt (plus `margin`) of any car road other than `self`? */
+  onOther(p: WorldXZ, self: Road, margin: number): boolean {
+    const l = this.cells.get(`${Math.floor(p[0] / ASPHALT_CELL)},${Math.floor(p[1] / ASPHALT_CELL)}`);
+    if (!l) return false;
+    for (const { a, b, half, road } of l) {
+      if (road === self) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const l2 = dx * dx + dz * dz;
+      const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2));
+      if (Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t) < half + margin) return true;
+    }
+    return false;
+  }
 }
 
 /** Short quads placed at regular intervals along a polyline (dashes, sleepers). */
@@ -370,9 +426,17 @@ function addDashes(out: Ribbons, points: WorldXZ[], y: number, spacing: number, 
 /** Moves ribbon vertices onto the ground: y += height(x, z). */
 type Drape = ((x: number, z: number) => number) | null;
 
-function toGeometry(r: Ribbons, drape: Drape = null): THREE.BufferGeometry | null {
+function toGeometry(r: Ribbons, drape: Drape = null, low: Drape = null): THREE.BufferGeometry | null {
   if (r.positions.length === 0) return null;
-  if (drape) for (let i = 0; i < r.positions.length; i += 3) r.positions[i + 1] = r.positions[i + 1]! + drape(r.positions[i]!, r.positions[i + 2]!);
+  if (drape) {
+    let lr = 0;
+    for (let i = 0; i < r.positions.length; i += 3) {
+      const v = i / 3;
+      while (r.low && lr < r.low.length && r.low[lr]![1] <= v) lr++;
+      const under = low && r.low && lr < r.low.length && r.low[lr]![0] <= v;
+      r.positions[i + 1] = r.positions[i + 1]! + (under ? low : drape)(r.positions[i]!, r.positions[i + 2]!);
+    }
+  }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(r.positions, 3));
   if (r.uv) geo.setAttribute('aPave', new THREE.Float32BufferAttribute(r.uv, 2));
@@ -412,10 +476,63 @@ export function buildRoadLayers(roads: Road[], terrain: Terrain | null = null): 
   /** Inside a junction box: no curbs or sidewalk strips (the base pavement fills the corners). */
   const inJunction = (p: WorldXZ) => !!junctions.at(p);
 
+  const asphaltIndex = new AsphaltIndex(roads);
+  const ramps = (terrain?.crossings ?? []).filter((c) => c.kind !== 'end');
+  const nearRamp = (p: WorldXZ) => ramps.some((c) => {
+    const r = c.span + c.ramp + c.halfWidth + 6;
+    return Math.abs(p[0] - c.at[0]) < r && Math.abs(p[1] - c.at[1]) < r;
+  });
+  const refine = (pts: WorldXZ[]): WorldXZ[] => {
+    const out: WorldXZ[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!, b = pts[i + 1]!;
+      out.push(a);
+      const mid: WorldXZ = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 3 && (nearRamp(mid) || junctions.at(mid, 12) || asphaltIndex.near(mid, raw0!, 8))) out.push(mid);
+    }
+    if (pts.length) out.push(pts[pts.length - 1]!);
+    return out;
+  };
+  let raw0: Road | null = null;
+  /** The OSM way each (densified, split) road piece came from. */
+  let source: Road | null = null;
   const ends = terrain?.crossings.filter((c) => c.kind === 'end') ?? [];
+  const layers = [sidewalk, asphalt, markings, path, paving, curb];
+  /**
+   * Draws a road, and the parts of it that pass under a road bridge (a path
+   * along the tracks) on the ground beneath the deck: the walking surface
+   * there is the deck itself, which would lift them on top of it.
+   */
+  const addRoadLayered = (r: Road) => {
+    if (!terrain || r.level === 'bridge' || r.kind === 'rail' || r.kind === 'river') return addRoad(r);
+    const flags = r.points.map((p, i) => {
+      const c = terrain.deckOver(p[0], p[1]);
+      if (!c) return false;
+      const q = r.points[Math.min(r.points.length - 1, i + 1)]!, o = r.points[Math.max(0, i - 1)]!;
+      const dx = q[0] - o[0], dz = q[1] - o[1];
+      return Math.abs(dx * c.dir[0] + dz * c.dir[1]) < 0.5 * (Math.hypot(dx, dz) || 1);
+    });
+    if (!flags.some(Boolean)) return addRoad(r);
+    let i = 0;
+    while (i < r.points.length) {
+      let j = i;
+      while (j + 1 < r.points.length && flags[j + 1] === flags[i]) j++;
+      // overlap one point so the pieces join
+      const piece = r.points.slice(Math.max(0, i - 1), Math.min(r.points.length, j + 2));
+      if (piece.length >= 2) {
+        const marks = layers.map((l) => l.positions.length / 3);
+        addRoad({ ...r, points: piece });
+        if (flags[i]) layers.forEach((l, k) => (l.low ??= []).push([marks[k]!, l.positions.length / 3]));
+      }
+      i = j + 1;
+    }
+  };
   for (const raw of roads) {
-    // Short segments so the ribbons follow the ground.
-    const r = terrain ? { ...raw, points: densify(raw.points, 5) } : raw;
+    source = raw;
+    raw0 = raw;
+    // Short segments so the ribbons follow the ground: 5 m in general, 2.5 m on bridge approaches (the ramps
+    // curve) and near junctions (where sidewalks stop at the other road's edge)
+    const r = { ...raw, points: refine(densify(raw.points, 5)) };
     // roads stop short of the tracks at the station yard: draw each remaining piece
     if (ends.length && r.kind !== 'rail' && r.kind !== 'river') {
       const pieces: WorldXZ[][] = [[]];
@@ -426,11 +543,11 @@ export function buildRoadLayers(roads: Road[], terrain: Terrain | null = null): 
       }
       const kept = pieces.filter((q) => q.length >= 2);
       if (kept.length !== 1 || kept[0]!.length !== r.points.length) {
-        for (const q of kept) addRoad({ ...r, points: q });
+        for (const q of kept) addRoadLayered({ ...r, points: q });
         continue;
       }
     }
-    addRoad(r);
+    addRoadLayered(r);
   }
   function addRoad(r: Road) {
     switch (r.kind) {
@@ -439,22 +556,43 @@ export function buildRoadLayers(roads: Road[], terrain: Terrain | null = null): 
         const h = half(r.kind);
         // base pavement (shows at junction corners) and asphalt, in lateral strips so they follow uneven ground alike
         const W = h + SIDEWALK;
-        for (const o of [-0.75, -0.25, 0.25, 0.75]) addRibbon(sidewalk, r.points, W / 4 + 0.05, 0.0, o * W, 0.25);
+        const self0 = source!;
+        for (const o of [-0.75, -0.25, 0.25, 0.75]) {
+          // a strip that would lie on another road's asphalt is covered by it anyway: leave it out so the two never fight
+          const off = o * W;
+          const strips = splitWhere(r.points, (p, i) => {
+            const [nx, nz] = normalAt(r.points, i);
+            return asphaltIndex.onOther([p[0] + nx * off, p[1] + nz * off], self0, -(W / 4));
+          });
+          for (const piece of strips) addRibbon(sidewalk, piece, W / 4 + 0.05, 0.0, off, 0.25);
+        }
         for (const o of [-0.5, 0.5]) addRibbon(asphalt, r.points, h / 2 + 0.05, 0.07, o * h, 0.4);
-        // raised sidewalks with a curb on both sides, broken at junctions
-        for (const piece of splitWhere(r.points, inJunction))
-          for (const side of [-1, 1]) {
+        // raised sidewalks with a curb on both sides, broken at junctions and wherever they would cross another road's asphalt
+        const self = source!;
+        const pts = r.points;
+        for (const side of [-1, 1]) {
+          const lies = (i: number, o: number): WorldXZ => {
+            const [nx, nz] = normalAt(pts, i);
+            return [pts[i]![0] + nx * o * side, pts[i]![1] + nz * o * side];
+          };
+          const cut = (p: WorldXZ, i: number) =>
+            inJunction(p) || asphaltIndex.onOther(lies(i, h + SIDEWALK * 0.5), self, 0.3) || asphaltIndex.onOther(lies(i, h + CURB * 0.5), self, 0.1);
+          for (const piece of splitWhere(pts, cut)) {
             addRibbon(paving, piece, (SIDEWALK - CURB) / 2, 0.15, side * (h + CURB + (SIDEWALK - CURB) / 2), 0.15);
             addRibbon(curb, piece, CURB / 2, 0.16, side * (h + CURB / 2), 0.15);
             addFace(curb, piece, side * h, 0.06, 0.16);
-            // solid edge line on main roads
-            if (r.kind === 'major') addRibbon(markings, piece, 0.07, 0.09, side * (h - 0.45), 0.2);
           }
-        if (r.kind === 'major') addDashes(markings, r.points, 0.09, 7, 3, 0.12, (p) => !!junctions.at(p, 1));
+          // solid edge line on main roads, but not across a road joining from the side
+          if (r.kind === 'major')
+            for (const piece of splitWhere(pts, (p, i) => !!junctions.at(p) || asphaltIndex.onOther(lies(i, h - 0.45), self, -0.2)))
+              addRibbon(markings, piece, 0.07, 0.09, side * (h - 0.45), 0.2);
+        }
+        if (r.kind === 'major') addDashes(markings, r.points, 0.09, 7, 3, 0.12, (p) => !!junctions.at(p, 1) || asphaltIndex.onOther(p, self, -0.5));
         break;
       }
       case 'path':
-        addRibbon(path, r.points, half('path'), 0.06);
+        // a footway crossing a street is a zebra on the asphalt, not a strip of gravel fighting it
+        for (const piece of splitWhere(r.points, (p) => asphaltIndex.onOther(p, source!, -0.4))) addRibbon(path, piece, half('path'), 0.06);
         break;
       case 'rail':
         addRibbon(ballast, r.points, half('rail'), 0.05);
@@ -483,16 +621,16 @@ export function buildRoadLayers(roads: Road[], terrain: Terrain | null = null): 
   const d: Drape = terrain ? (x, z) => terrain.groundAt(x, z) : null;
   const dr: Drape = terrain ? (x, z) => terrain.railAt(x, z) : null;
   return {
-    sidewalk: toGeometry(sidewalk, d),
-    asphalt: toGeometry(asphalt, d),
-    markings: toGeometry(markings, d),
-    path: toGeometry(path, d),
+    sidewalk: toGeometry(sidewalk, d, dr),
+    asphalt: toGeometry(asphalt, d, dr),
+    markings: toGeometry(markings, d, dr),
+    path: toGeometry(path, d, dr),
     ballast: toGeometry(ballast, dr),
     sleepers: toGeometry(sleepers, dr),
     rails: toGeometry(rails, dr),
     river: toGeometry(river, d),
-    paving: toGeometry(paving, d),
-    curb: toGeometry(curb, d),
+    paving: toGeometry(paving, d, dr),
+    curb: toGeometry(curb, d, dr),
   };
 }
 
