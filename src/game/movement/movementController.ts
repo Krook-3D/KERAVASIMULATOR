@@ -14,7 +14,7 @@ import { BODY } from '../parkour/solids';
  * of the next phase to hook into (a vault starts from 'sprint', a wall run
  * from 'jump', and so on).
  */
-export type MoveState = 'idle' | 'walk' | 'jog' | 'sprint' | 'crouch' | 'skid' | 'jump' | 'fall' | 'land' | 'roll' | 'slide' | 'vault' | 'mantle' | 'climb' | 'hang' | 'wallrun';
+export type MoveState = 'idle' | 'walk' | 'jog' | 'sprint' | 'crouch' | 'skid' | 'jump' | 'fall' | 'land' | 'roll' | 'slide' | 'vault' | 'mantle' | 'climb' | 'hang' | 'wallrun' | 'tumble' | 'getup';
 
 export const PARKOUR = {
   /** Target speeds on flat ground (m/s). */
@@ -62,6 +62,16 @@ export const PARKOUR = {
   rollMinSpeed: 5.2,
   rollCooldown: 0.25,
   rollWindow: 0.25,
+  /**
+   * Knocked down: running into a wall faster than this (m/s lost in a step)
+   * or a very hard landing puts the body on the ground (a ragdoll, see
+   * game/physics). The physics hands control back with endTumble; if nothing
+   * does, the controller stands up by itself after tumbleMax (s). Getting up
+   * takes getupTime (s).
+   */
+  bonkSpeed: 6.5,
+  tumbleMax: 3.5,
+  getupTime: 1.4,
 } as const;
 
 export interface MoveInput {
@@ -83,7 +93,7 @@ export interface MoveInput {
 }
 
 /** A parkour move that started this step (for sounds, animation and scoring). */
-export type MoveAction = TraversalKind | 'grab' | 'wallrun' | 'walljump' | 'slide' | 'drop';
+export type MoveAction = TraversalKind | 'grab' | 'wallrun' | 'walljump' | 'slide' | 'drop' | 'knockdown';
 
 export interface MoveEvents {
   jumped: boolean;
@@ -134,6 +144,8 @@ export interface Mover {
   /** Crouch key held last step (a slide starts on the press), and time sliding (s). */
   prevCrouch: boolean;
   slideT: number;
+  /** Knocked down: the velocity the body went down with (m/s), and why. */
+  knock: { vx: number; vy: number; vz: number; cause: 'landing' | 'wall' | 'hit' } | null;
 }
 
 export function createMover(x: number, y: number, z: number, yaw = 0): Mover {
@@ -141,7 +153,7 @@ export function createMover(x: number, y: number, z: number, yaw = 0): Mover {
     motion: createMotion(x, y, z), vx: 0, vz: 0, yaw, state: 'idle', stateTime: 0,
     sinceGround: 0, sinceJumpPress: 99, sinceRollPress: 99, jumpHolding: false,
     recover: 0, recoverSpeed: 1, rollDir: [0, 1], rollSpeed: 0, rollCool: 0, sprintTakeoff: false,
-    trav: null, ledge: null, wall: null, wallJumps: 0, wallRuns: 0, wallCool: 0, grabCool: 0, prevCrouch: false, slideT: 0,
+    trav: null, ledge: null, wall: null, wallJumps: 0, wallRuns: 0, wallCool: 0, grabCool: 0, prevCrouch: false, slideT: 0, knock: null,
   };
 }
 
@@ -327,6 +339,20 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
     stepHang(m, input, dt, ground, walls, ev);
     return done();
   }
+  if (m.state === 'tumble') {
+    // the body is down: physics moves it (game/physics/tumble), the keys do nothing
+    m.vx = m.vz = 0;
+    if (m.stateTime >= PARKOUR.tumbleMax) endTumble(m, m.motion.x, m.motion.y, m.motion.z, m.yaw);
+    return done();
+  }
+  if (m.state === 'getup') {
+    m.vx = m.vz = 0;
+    m.motion.vy = 0;
+    m.motion.grounded = true;
+    m.motion.y = ground(m.motion.x, m.motion.z, m.motion.y + MOTION.stepUp);
+    if (m.stateTime >= PARKOUR.getupTime) setState(m, standOrCrouch(m, input, walls));
+    return done();
+  }
   const wants = input.dirX !== 0 || input.dirZ !== 0;
   let jump = 0;
   const h = bodyHeight(m, input);
@@ -460,6 +486,13 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
   ev.moved += r.moved;
   if (r.blocked) {
     ev.blocked = true;
+    // running flat out into a wall: bounced off it onto the ground
+    const lost = want > 1e-6 ? (1 - Math.min(1, r.moved / want)) * Math.hypot(m.vx, m.vz) : 0;
+    if (lost >= PARKOUR.bonkSpeed && m.state !== 'slide' && m.state !== 'wallrun') {
+      const sp0 = Math.hypot(m.vx, m.vz);
+      knockDown(m, -m.vx / sp0 * 2.4, 1.4, -m.vz / sp0 * 2.4, 'wall', ev);
+      return done();
+    }
     // a wall takes the speed you push into it
     if (want > 1e-6) {
       const k = Math.min(1, r.moved / want);
@@ -494,8 +527,10 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
       ev.landing = 'roll';
       ev.rolled = true;
     } else if (r.landed >= PARKOUR.veryHardLand) {
-      land(m, PARKOUR.veryHardRecover, 0.1);
+      // too hard for the legs: down onto the ground, carried on a little by the speed
       ev.landing = 'veryHard';
+      knockDown(m, m.vx * 0.5, -r.landed * 0.25, m.vz * 0.5, 'landing', ev);
+      return done();
     } else if (r.landed >= PARKOUR.hardLand) {
       land(m, PARKOUR.hardRecover, 0.45);
       ev.landing = 'hard';
@@ -698,6 +733,33 @@ function airVelocity(m: Mover, input: MoveInput, dt: number) {
   }
 }
 
+/**
+ * Puts the body on the ground (a ragdoll takes over the animation and moves
+ * it). `vx, vy, vz` is the velocity it goes down with. Also for outside hits.
+ */
+export function knockDown(m: Mover, vx: number, vy: number, vz: number, cause: 'landing' | 'wall' | 'hit', ev?: MoveEvents) {
+  m.trav = null;
+  m.ledge = null;
+  m.wall = null;
+  m.vx = m.vz = 0;
+  m.motion.vy = 0;
+  m.jumpHolding = false;
+  m.knock = { vx, vy, vz, cause };
+  setState(m, 'tumble');
+  if (ev) ev.action = 'knockdown';
+}
+
+/** The body has come to rest at (x, y, z) lying along `yaw`: get up from there. */
+export function endTumble(m: Mover, x: number, y: number, z: number, yaw: number) {
+  if (m.state !== 'tumble') return;
+  m.motion = createMotion(x, y, z);
+  m.yaw = yaw;
+  m.knock = null;
+  m.recover = PARKOUR.getupTime;
+  m.recoverSpeed = PARKOUR.recoverSpeed;
+  setState(m, 'getup');
+}
+
 /** Resets the controller at a new place (teleport, door, respawn). */
 export function placeMover(m: Mover, x: number, y: number, z: number) {
   m.motion = createMotion(x, y, z);
@@ -707,6 +769,7 @@ export function placeMover(m: Mover, x: number, y: number, z: number) {
   m.trav = null;
   m.ledge = null;
   m.wall = null;
+  m.knock = null;
   setState(m, 'idle');
 }
 

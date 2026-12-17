@@ -15,6 +15,7 @@ import { Humanoid, type HumanBones, type Outfit } from './humanoid/Humanoid';
 import { poseFlail, poseLocomotion, resetPose } from './humanoid/animate';
 import { Animator } from '../../game/animation/animator';
 import { applyPose } from '../../game/animation/pose';
+import { Tumble } from '../../game/physics/tumble';
 import { defaultAppearance, type Appearance } from '../../game/player/appearance';
 import { ITEMS } from '../../data/items';
 import { buildItemModel, disposeItemModel } from './items/itemModels';
@@ -78,6 +79,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const run = useRef(0);
   /** Body pose from the movement state (game/animation). */
   const animator = useRef(new Animator());
+  /** The ragdoll while knocked down (game/physics). */
+  const tumble = useRef(new Tumble());
   const lastStep = useRef(0);
   const wallStep = useRef(0);
   const arrivedFor = useRef<WorldXZ | null>(null);
@@ -128,7 +131,21 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       const trav = m.trav ? { kind: m.trav.kind, k: m.trav.t / m.trav.dur } : null;
       return { state: m.state, speed: speedOf(m), x, y, z, vy, grounded, recover: m.recover, yaw: m.yaw, trav, stateTime: m.stateTime };
     };
-    return () => void delete win.__keravaMove;
+    // lift the player up into the air (m) to try falls: window.__keravaLift(8)
+    win.__keravaLift = (h: number) => {
+      const m = mover.current;
+      if (!m) return;
+      m.motion.y += h;
+      positionRef.current.y = m.motion.y;
+      m.motion.grounded = false;
+      m.motion.vy = 0;
+      m.state = 'fall';
+      m.stateTime = 0;
+    };
+    return () => {
+      delete win.__keravaMove;
+      delete win.__keravaLift;
+    };
   }, []);
 
   useFrame((_, dtRaw) => {
@@ -217,7 +234,11 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       m.yaw += diff * Math.min(1, dt * 6);
     }
 
+    const wasState = m.state;
     const ev = stepMover(m, input, dt, ground, blocked);
+    // knocked down: the ragdoll takes the body from the pose it had, and moves the root until it gets up
+    if (ev.action === 'knockdown') tumble.current.start(m, animator.current.pose, outfit.height ?? 1);
+    tumble.current.step(m, dt, ground, blocked);
     const mo = m.motion;
     if (toTarget && ev.blocked && ev.moved < 1e-3) {
       // fully blocked on the way to a target: stop where we are
@@ -231,6 +252,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       else if (a === 'grab') sfx('grab');
       else if (a === 'wallClimb' || a === 'wallrun') sfx('wallStep');
       else if (a === 'slide') sfx('slide');
+      else if (a === 'knockdown') sfx('hurt');
+      if (tumble.current.thud > 2) sfx('thud', { gain: Math.min(1, 0.35 + tumble.current.thud / 12) });
       if (ev.jumped) sfx(a === 'walljump' ? 'wallStep' : 'jump');
       if (ev.rolled) sfx('roll');
       if (ev.landed !== null && ev.landing !== 'roll') sfx('land', { gain: Math.min(1, 0.4 + ev.landed / 10) });
@@ -247,6 +270,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       let diff = m.yaw - g.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
       g.rotation.y += diff * Math.min(1, dt * 20);
+      // getting up the body is posed for the controller's facing exactly: no turning into it
+      if ((m.state === 'getup' && wasState === 'tumble') || ev.action === 'knockdown') g.rotation.y = m.yaw;
     }
     pos.set(mo.x, mo.y, mo.z);
     g.position.copy(pos);
@@ -261,14 +286,14 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     const sliding = m.state === 'slide';
     const wallrun = m.state === 'wallrun';
     // on a wall, on a ledge or in a move the body is posed by the move, not by the air or the feet
-    const posed = !!tr || hanging || sliding || wallrun;
+    const posed = !!tr || hanging || sliding || wallrun || m.state === 'tumble' || m.state === 'getup';
     const airborne = !mo.grounded && !posed;
     const airY = airborne ? Math.max(0, mo.y - ground(mo.x, mo.z, mo.y)) : 0;
     const gait = gaitFor(m.state, sp);
     run.current = THREE.MathUtils.lerp(run.current, gait.stride, Math.min(1, dt * 10));
     // the body pose: gait cycle with planted feet, move poses with hands on the obstacles, blended (game/animation)
     const anim = animator.current;
-    const pose = anim.update(m, dt, t, { airHeight: airY, scale: outfit.height ?? 1 });
+    const pose = anim.update(m, dt, t, { airHeight: airY, scale: outfit.height ?? 1, tumble: tumble.current });
     if (anim.steps !== lastStep.current) {
       lastStep.current = anim.steps;
       if (visible) playFootstep();

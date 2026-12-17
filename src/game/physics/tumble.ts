@@ -1,0 +1,76 @@
+import type { BlockedFn, GroundFn } from '../movement/groundMotion';
+import { endTumble, type Mover } from '../movement/movementController';
+import { copyPose, restPose, type Pose } from '../animation/pose';
+import { Ragdoll, ragdollPose } from './ragdoll';
+
+/**
+ * Runs the ragdoll while the movement controller says the body is down
+ * ('tumble'): starts it from the pose the body had, moves the controller's
+ * root with the hips, and once the body is at rest turns the root to the way
+ * it will stand up and hands control back (endTumble → 'getup'). The
+ * animation reads `pose` while down and `from` / `faceDown` while getting up.
+ */
+export class Tumble {
+  rd: Ragdoll | null = null;
+  /** The ragdoll's shape as a pose seen from the root, every frame while down. */
+  readonly pose = restPose();
+  /** Its last shape, seen from the getting-up root, and which way up it lay. */
+  readonly from = restPose();
+  faceDown = true;
+  /** Impacts this step (m/s), for sounds: a body hitting the ground. */
+  thud = 0;
+  private yaw = 0;
+  private wasDown = new Set<number>();
+
+  /** Starts the fall from `pose` (the body's pose this frame) at the mover's place. */
+  start(m: Mover, pose: Pose, scale = 1) {
+    const k = m.knock ?? { vx: 0, vy: 0, vz: 0, cause: 'hit' as const };
+    const mo = m.motion;
+    this.yaw = m.yaw;
+    const fx = Math.sin(m.yaw), fz = Math.cos(m.yaw);
+    // which way the upper body tips: forward over the legs after a landing, back off a wall or a hit
+    const tip = k.cause === 'landing' ? 1.8 + Math.hypot(k.vx, k.vz) * 0.25 : -2.6;
+    const spin: [number, number, number] = [fx * tip, 0, fz * tip];
+    this.rd = new Ragdoll(pose, mo.x, mo.y, mo.z, m.yaw, scale, [k.vx, k.vy, k.vz], spin);
+    this.wasDown.clear();
+    copyPose(this.pose, pose);
+  }
+
+  /** One frame while down. Returns false when there is nothing to do (not down). */
+  step(m: Mover, dt: number, ground: GroundFn, blocked?: BlockedFn): boolean {
+    this.thud = 0;
+    if (m.state !== 'tumble' || !this.rd) {
+      this.rd = null;
+      return false;
+    }
+    const rd = this.rd;
+    const before = ['hips', 'chest', 'head'].map((j) => rd.at(j as 'hips')[1]);
+    rd.step(dt, ground, blocked);
+    // a thud the first time the hips, chest or head meet the ground
+    ['hips', 'chest', 'head'].forEach((j, i) => {
+      const p = rd.at(j as 'hips');
+      const g = ground(p[0], p[2], p[1] + 0.3);
+      if (p[1] - g < 0.14 && !this.wasDown.has(i)) {
+        this.wasDown.add(i);
+        this.thud = Math.max(this.thud, Math.abs(before[i]! - p[1]) / Math.max(dt, 1e-3));
+      }
+    });
+    const [hx, hy, hz] = rd.at('hips');
+    const gy = ground(hx, hz, hy + 0.3);
+    const mo = m.motion;
+    mo.x = hx;
+    mo.z = hz;
+    mo.y = gy;
+    ragdollPose(rd, hx, gy, hz, this.yaw, this.pose);
+    if (rd.settled()) {
+      const l = rd.lying();
+      this.faceDown = l.faceDown;
+      // stand up facing where the head lay (face down) or where the feet lay (on the back)
+      const yaw = l.faceDown ? Math.atan2(l.head[0], l.head[1]) : Math.atan2(-l.head[0], -l.head[1]);
+      ragdollPose(rd, hx, gy, hz, yaw, this.from);
+      endTumble(m, hx, gy, hz, yaw);
+      this.rd = null;
+    }
+    return true;
+  }
+}

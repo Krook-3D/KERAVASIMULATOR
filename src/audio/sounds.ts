@@ -247,6 +247,12 @@ export const SOUNDS = {
     noise(v, { f: r(350, 500), d: 0.09, g: 0.5 });
     tone(v, { f: 110, f2: 70, d: 0.07, g: 0.12 });
   },
+  /** A body hitting the ground in a fall. */
+  thud: (v: Voice) => {
+    tone(v, { f: r(70, 85), f2: 38, d: 0.2, g: 0.5 });
+    noise(v, { f: r(260, 340), d: 0.14, g: 0.45 });
+    noise(v, { filter: 'bandpass', f: 900, q: 0.7, at: 0.03, d: 0.08, g: 0.12 });
+  },
   roll: (v: Voice) => {
     noise(v, { filter: 'bandpass', f: 900, f2: 400, q: 0.7, d: 0.45, g: 0.18 });
     noise(v, { f: 420, at: 0.12, d: 0.08, g: 0.35 });
