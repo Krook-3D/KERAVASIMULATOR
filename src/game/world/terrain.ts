@@ -3,7 +3,7 @@ import { landformHeight, landformsFor } from './landforms';
 import type { WorldXZ } from './projection';
 import { toLocal, type StationLayout } from './station';
 import { findSavioStation } from './savio';
-import { crossingLift, crossingReach, findCrossings, findFeeders, underBridge, walkLift, type Crossing } from './crossings';
+import { crossingLift, crossingLocal, crossingReach, findCrossings, findFeeders, underBridge, walkLift, wallOffset, type Crossing } from './crossings';
 import { ROAD_WIDTH, worldBounds, type Area, type Bounds, type ElevationGrid, type Road, type WorldData } from './worldData';
 
 /**
@@ -79,19 +79,23 @@ export class Terrain {
    */
   surfaceAt(x: number, z: number): number {
     if (!this.crossings.length) return this.sample(this.surface, x, z);
-    let v = this.sample(this.rail, x, z);
-    let hit = false;
+    const g0 = this.sample(this.rail, x, z);
+    // ramps up (bridges) and down (underpasses) from the old ground; overlapping ones merge smoothly
+    let up: number | null = null, down: number | null = null;
     for (const c of this.crossings) {
       if (c.kind === 'end') continue;
       const r = c.span + c.ramp + crossingReach(c);
       if (Math.abs(x - c.at[0]) > r || Math.abs(z - c.at[1]) > r) continue;
       const l = walkLift(c, [x, z]);
       if (l === 0) continue;
-      const w = l / c.lift;
-      const t = v + (c.base + c.lift - v) * w;
-      v = c.kind === 'over' ? Math.max(v, t) : Math.min(v, t);
-      hit = true;
+      const t = g0 + (c.base + c.lift - g0) * (l / c.lift);
+      if (c.kind === 'over') up = up === null ? t : smoothMax(up, t, BLEND);
+      else down = down === null ? t : -smoothMax(-down, -t, BLEND);
     }
+    const hit = up !== null || down !== null;
+    let v = g0;
+    if (up !== null) v = Math.max(v, up);
+    if (down !== null) v = Math.min(v, down);
     return hit ? v : this.sample(this.surface, x, z);
   }
 
@@ -108,6 +112,47 @@ export class Terrain {
   railAt(x: number, z: number): number {
     return this.sample(this.rail, x, z);
   }
+
+  /** The road bridge whose deck is overhead at (x, z), if any (between its abutments, inside its parapets). */
+  deckOver(x: number, z: number): Crossing | null {
+    for (const c of this.crossings) {
+      if (c.kind !== 'over' || c.back !== undefined) continue;
+      if (Math.abs(x - c.at[0]) > c.span + c.halfWidth + 2 || Math.abs(z - c.at[1]) > c.span + c.halfWidth + 2) continue;
+      const [s, d] = crossingLocal(c, [x, z]);
+      if (Math.abs(s) < c.span && Math.abs(d) <= wallOffset(c)) return c;
+    }
+    return null;
+  }
+
+  /**
+   * The ground under something at height y: like groundAt, but under a road
+   * bridge, anything well below the deck stands on the ground beneath it
+   * (the track bed) instead of being lifted onto the deck. Heights at one
+   * (x, z) are layered there; everywhere else this is groundAt.
+   */
+  groundBelow(x: number, z: number, y: number): number {
+    const g = this.groundAt(x, z);
+    const c = this.deckOver(x, z);
+    if (!c) return g;
+    return y < g - DECK_CLEARANCE ? this.railAt(x, z) : g;
+  }
+}
+
+/** How far below a bridge deck you must be to count as underneath it (deck thickness plus some headroom). */
+export const DECK_CLEARANCE = 2;
+
+/**
+ * Where two ramps or embankments overlap (a side street joining a bridge
+ * approach, two side streets close together) the surface is the higher of
+ * them. A hard max leaves a crease along the seam; every road ribbon draped
+ * over it then cuts the crease with its own straight edges, so overlapping
+ * layers (asphalt, base pavement, paths) poke through each other there.
+ * A polynomial smooth max rounds the seam over about BLEND metres of height.
+ */
+const BLEND = 0.6;
+export function smoothMax(a: number, b: number, k: number): number {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + (h * h * k) / 4;
 }
 
 // ------------------------------------------------------------ noise
@@ -423,7 +468,44 @@ export function createTerrain(world: WorldData, layout: StationLayout | null): T
 
   const t = new Terrain(minX, minZ, step, cols, rows, h, surface, waterLevels, b, rail);
   t.crossings = crossings;
+  bedRoads(t, world, g);
   return t;
+}
+
+/** Depth of the road bed: the ground mesh stays this far under the pavement. */
+export const ROAD_BED = 0.12;
+
+/**
+ * The road surface is exact (surfaceAt follows the ramp curves analytically),
+ * but the ground mesh is a 6 m grid of flat triangles. Where the two meet at
+ * the same height, the grid's straight chords cut through the curved road
+ * (grass and dirt poking up through the asphalt at the foot of every ramp)
+ * and flicker against it where they coincide. Every grid node under a road
+ * or path is kept a road bed's depth below the road surface there, so the
+ * pavement is always the top surface and the mesh never fights it.
+ */
+function bedRoads(t: Terrain, world: WorldData, g: Grid) {
+  const h = t.h;
+  // mark the nodes under roads first (segments overlap), then bed each node once
+  const under = new Uint8Array(h.length);
+  for (const road of world.roads) {
+    if (road.kind === 'river' || road.kind === 'rail') continue;
+    const half = ROAD_WIDTH[road.kind] / 2 + (road.kind === 'major' || road.kind === 'street' ? 2.4 : 0.6);
+    // a narrow path can fall between grid nodes: reach the nearest ones whatever the width
+    const reach = Math.max(half + 0.5, g.step * 0.75);
+    for (let i = 0; i < road.points.length - 1; i++) forNodesNearSegment(g, road.points[i]!, road.points[i + 1]!, reach, (k) => (under[k] = 1));
+  }
+  const r = g.step / 2;
+  const plain = !t.crossings.length;
+  for (let k = 0; k < h.length; k++) {
+    if (!under[k]) continue;
+    const x = g.minX + (k % g.cols) * g.step, z = g.minZ + Math.floor(k / g.cols) * g.step;
+    // under a bridge deck the ground stays down at the tracks
+    if (!plain && t.deckOver(x, z)) continue;
+    // the lowest road surface around the node: the flat triangles spanning it then stay under a curved ramp too
+    const top = Math.min(t.surfaceAt(x, z), t.surfaceAt(x + r, z), t.surfaceAt(x - r, z), t.surfaceAt(x, z + r), t.surfaceAt(x, z - r)) - ROAD_BED;
+    if (h[k]! > top) h[k] = top;
+  }
 }
 
 function sampleHeights(arr: Float32Array, g: Grid, x: number, z: number): number {

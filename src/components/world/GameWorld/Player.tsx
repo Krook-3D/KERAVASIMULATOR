@@ -29,7 +29,8 @@ export function Player(props: {
   route: WorldXZ[];
   collider: { isBlocked(p: WorldXZ, radius?: number): boolean } | null;
   groundHeight: (p: WorldXZ) => number;
-  extraBlocked: (p: WorldXZ, from?: WorldXZ) => boolean;
+  groundBelow?: (x: number, z: number, y: number) => number;
+  extraBlocked: (p: WorldXZ, from?: WorldXZ, layered?: boolean) => boolean;
   visible: boolean;
   auraVisible: boolean;
   karma: number;
@@ -55,6 +56,7 @@ export function Player(props: {
         target={target}
         collider={props.collider}
         groundHeight={props.groundHeight}
+        groundBelow={props.groundBelow}
         extraBlocked={props.extraBlocked}
         visible={props.visible}
         scriptRef={props.scriptRef}

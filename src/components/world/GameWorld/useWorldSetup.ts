@@ -102,18 +102,32 @@ export function useWorldSetup(scene: SceneId) {
     },
     [layout, terrain, scene],
   );
+  /**
+   * The ground under something at height y: groundHeight, but layered under
+   * road bridges (below the deck you stand on the ground beneath it). The
+   * player's motion uses this; it is the same terrain query, not a second one.
+   */
+  const groundBelow = useCallback(
+    (x: number, z: number, y: number) => {
+      if (scene !== 'world') return 0;
+      return layout ? stationGroundHeight(layout, [x, z], terrain ? terrain.groundBelow(x, z, y) : 0) : 0;
+    },
+    [layout, terrain, scene],
+  );
   /** Lamp posts, parked cars, bus shelters and tree trunks (filled in once they are placed below). */
   const propColRef = useRef<PropCollider | null>(null);
   /** Houses the player has built on their plots (set by GameWorld from the save). */
   const houseColRef = useRef<PropCollider | null>(null);
   const extraBlocked = useCallback(
-    (p: WorldXZ, from?: WorldXZ) => {
+    (p: WorldXZ, from?: WorldXZ, layered = false) => {
       if (scene !== 'world' || !layout) return false;
       if (isTrackBlocked(layout, p) || !!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p)) return true;
       if (water && waterBlocks(water, p, from)) return true;
       if (!from) return false;
+      if (bridgeBlocked(layout, p, from)) return true;
       // no walking up a wall or a bridge abutment: a short step may climb a kerb, not a cliff
-      return bridgeBlocked(layout, p, from) || groundHeight(p) - groundHeight(from) > MAX_CLIMB;
+      // (the player's motion checks steps itself on the layered ground, so it can pass under bridges)
+      return !layered && groundHeight(p) - groundHeight(from) > MAX_CLIMB;
     },
     [layout, scene, groundHeight, water],
   );
@@ -322,6 +336,7 @@ export function useWorldSetup(scene: SceneId) {
       collider,
       doors,
       groundHeight,
+      groundBelow,
       extraBlocked,
       water,
       npcPassable,
@@ -346,7 +361,7 @@ export function useWorldSetup(scene: SceneId) {
       niceSpots,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
+    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, groundBelow, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
   );
 }
 

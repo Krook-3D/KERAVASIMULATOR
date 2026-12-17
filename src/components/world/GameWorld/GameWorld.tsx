@@ -664,6 +664,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           route={route}
           collider={inWorld ? w.collider : interiorCollider}
           groundHeight={w.groundHeight}
+          groundBelow={w.groundBelow}
           extraBlocked={w.extraBlocked}
           visible={playerVisible}
           auraVisible={playerVisible && !cutscene}

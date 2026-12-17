@@ -95,14 +95,21 @@ export function findJunctions(roads: Road[]): Junction[] {
       }
   // merge junction points closer than a road width (dual carriageways, OSM node clutter)
   const out: Junction[] = [];
+  const members = new Map<Junction, WorldXZ[]>();
   for (const h of hits.values()) {
     if (h.arms.length < 3) continue;
-    const near = out.find((j) => Math.hypot(j.at[0] - h.at[0], j.at[1] - h.at[1]) < 8);
+    const near = out.find((j) => members.get(j)!.some((q) => Math.hypot(q[0] - h.at[0], q[1] - h.at[1]) < 8));
     if (near) {
       for (const a of h.arms) if (!near.arms.some((b) => b.dir[0] * a.dir[0] + b.dir[1] * a.dir[1] > 0.97)) near.arms.push(a);
+      const m = members.get(near)!;
+      m.push(h.at);
+      // a merged junction sits in the middle of its nodes, not at whichever node came first
+      near.at = [m.reduce((v, q) => v + q[0], 0) / m.length, m.reduce((v, q) => v + q[1], 0) / m.length];
       continue;
     }
-    out.push({ at: h.at, arms: h.arms, maxHalf: 0, hasMajor: false });
+    const j: Junction = { at: h.at, arms: h.arms, maxHalf: 0, hasMajor: false };
+    out.push(j);
+    members.set(j, [h.at]);
   }
   for (const j of out) {
     j.maxHalf = Math.max(...j.arms.map((a) => a.half));
