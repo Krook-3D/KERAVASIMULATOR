@@ -79,7 +79,7 @@ Vaihe 5 tuo hahmolle fyysisen kaatumisen. Liian kova pudotus tai täysillä sein
   - Kierähdys ottaa saman pudotuksen vastaan ilman kaatumista.
   - Ohjain nousee itse, jos fysiikka ei palauta ohjausta.
   - Pysäytetty ruutu (dt = 0) ei tuota NaN-arvoja.
-- `npx tsc --noEmit`: ei virheitä.
+- `npx tsc -b` (sama kuin `npm run build`): ei virheitä.
 - Selaimessa oikealla Keravan kartalla parkour-pihalla:
   - 9 m:n pudotus nurmelle: tilat `fall → tumble → getup → idle`.
   - Sprintti 18 m:n seinäjuoksumuuria päin: tilat `sprint → tumble → getup → idle`.
