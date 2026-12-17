@@ -189,8 +189,8 @@ export class Ragdoll {
     for (let i = 0; i < JOINTS.length; i++) {
       const k = i * 3;
       const r = radiusOf(JOINTS[i]!) * this.scale;
-      // walls: a joint can't go through something solid at its height
-      if (blocked && blocked(q[k]!, q[k + 2]!, p[k]!, p[k + 2]!, p[k + 1]! - r, 2 * r)) {
+      // walls: a joint can't go through something solid at its height (to: where it is now, from: where it was)
+      if (blocked && blocked(p[k]!, p[k + 2]!, q[k]!, q[k + 2]!, p[k + 1]! - r, 2 * r)) {
         p[k] = q[k]!;
         p[k + 2] = q[k + 2]!;
       }

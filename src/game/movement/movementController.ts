@@ -1,6 +1,6 @@
 import { createMotion, MOTION, sampleGround, slopeSpeedFactor, stepMotion, type BlockedFn, type GroundFn, type MotionState } from './groundMotion';
 import { airMantle, chooseGroundMove, climbUpFrom, findLedge, ledgeAt, PK, reachFor, traversalAt, wallJumpVelocity, wallRunContact, type Ledge, type Traversal, type TraversalKind, type WallContact } from '../parkour/moves';
-import { senseAhead, roomAt, wallNormal } from '../parkour/sense';
+import { freeSpot, senseAhead, roomAt, wallNormal } from '../parkour/sense';
 import { BODY } from '../parkour/solids';
 
 /**
@@ -345,6 +345,7 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
     if (m.stateTime >= PARKOUR.tumbleMax) endTumble(m, m.motion.x, m.motion.y, m.motion.z, m.yaw);
     return done();
   }
+  if (mo.grounded && m.state !== 'wallrun') unstick(m, ground, walls, Math.min(BODY.crouch, bodyHeight(m, input)));
   if (m.state === 'getup') {
     m.vx = m.vz = 0;
     m.motion.vy = 0;
@@ -758,6 +759,21 @@ export function endTumble(m: Mover, x: number, y: number, z: number, yaw: number
   m.recover = PARKOUR.getupTime;
   m.recoverSpeed = PARKOUR.recoverSpeed;
   setState(m, 'getup');
+}
+
+/**
+ * A body on the ground inside something solid even crouched (or as low as it is, sliding) (a ragdoll came to
+ * rest with the hips against a trunk, a teleport onto a post) could not move at
+ * all, since every step from inside is blocked: step it out to the nearest free
+ * spot. Nothing happens for a body that fits where it is.
+ */
+function unstick(m: Mover, ground: GroundFn, walls: BlockedFn, height: number) {
+  const mo = m.motion;
+  const to = freeSpot(walls, mo.x, mo.z, mo.y, height);
+  if (!to) return;
+  mo.x = to[0];
+  mo.z = to[1];
+  mo.y = ground(to[0], to[1], mo.y + MOTION.stepUp);
 }
 
 /** Resets the controller at a new place (teleport, door, respawn). */

@@ -46,7 +46,7 @@ export function ChallengeHud({ s }: { s: ChallengeHudState }) {
       )}
       {result && (
         <div className="pk-card pk-result">
-          <div className="pk-card__title">{result.name}: maali!</div>
+          <div className="pk-card__title">Maali: {result.name}</div>
           <div className="pk-result__time">{clockText(result.time)}</div>
           <div className="pk-result__medal">{result.medal ? `${MEDAL_ICON[result.medal]} ${MEDAL_NAMES[result.medal]}` : `Ei mitalia (pronssi ${clockText(result.medals[2])})`}</div>
           <div className="pk-card__desc">Tyylipisteet {result.style}</div>

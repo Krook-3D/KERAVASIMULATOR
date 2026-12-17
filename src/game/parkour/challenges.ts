@@ -69,7 +69,7 @@ export function yardCourses(ground: Ground, at: WorldXZ = YARD_AT): Course[] {
         g(-11.5, 8.5, 1.2, 'Hyppää rako'),
         g(-13.5, 2, 1.8, 'Maaliin'),
       ],
-      medals: [10, 14, 20],
+      medals: [7, 9.5, 14],
     },
     {
       id: 'seinat',
@@ -83,7 +83,7 @@ export function yardCourses(ground: Ground, at: WorldXZ = YARD_AT): Course[] {
         g(10.6, 0, 1.4, 'Seinäjuoksu (Shift + hyppy seinän vierestä)', 1.0),
         g(3, 10.6, 1.8, 'Liu’u tangon alta maaliin (C)'),
       ],
-      medals: [13, 18, 26],
+      medals: [11, 15, 22],
     },
   ];
 }
@@ -114,7 +114,8 @@ export function townCourse(ground: (x: number, z: number) => number, passable: P
     desc: `Pihalta Keravan asemalle ${Math.round(len)} m. Oikaise esteiden yli, kunhan kuljet porttien kautta.`,
     start: { x: from[0], z: from[1], yaw },
     gates,
-    medals: [round1(len / 7.4 + 2), round1(len / 6.2 + 4), round1(len / 5 + 8)],
+    // gold: a clean flat-out sprint with no falls only just makes it (measured on the real map: 26.4 s for 211 m)
+    medals: [round1(len / 8.1 + 0.5), round1(len / 6.6 + 3), round1(len / 5 + 8)],
   };
 }
 

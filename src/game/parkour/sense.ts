@@ -41,6 +41,25 @@ export function roomAt(blocked: BlockedFn, x: number, z: number, y: number, heig
 }
 
 /**
+ * The nearest spot to (x, z) where a body of `height` fits with feet at y,
+ * searched in rings out to `reach` metres; null if (x, z) is free already or
+ * nothing free is near. For getting a body back out of something it ended up
+ * inside (a ragdoll coming to rest against a tree trunk, a teleport).
+ */
+export function freeSpot(blocked: BlockedFn, x: number, z: number, y: number, height = BODY.crouch, reach = 1.6): [number, number] | null {
+  if (roomAt(blocked, x, z, y, height)) return null;
+  for (let r = 0.1; r <= reach + 1e-9; r += 0.1) {
+    const n = Math.max(8, Math.ceil((2 * Math.PI * r) / 0.1));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI;
+      const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+      if (roomAt(blocked, px, pz, y, height)) return [px, pz];
+    }
+  }
+  return null;
+}
+
+/**
  * Looks along (dx, dz) (unit) from the body at (x, y, z) up to `reach` metres
  * for an obstacle face, then over it. Null when the way is clear.
  */
