@@ -98,7 +98,12 @@ export function MainMenu({ onPlay }: { onPlay: () => void }) {
                 <h2>Ohjaimet</h2>
                 <ul className="menu__list">
                   <li><b>Klikkaa peliä</b>: hiiri lukittuu ruudun keskelle</li>
-                  <li><b>Nuolinäppäimet / WASD</b>: liiku</li>
+                  <li><b>Nuolinäppäimet / WASD</b>: liiku (hölkkä)</li>
+                  <li><b>Shift</b> pohjassa: juokse täysillä (vauhti kiihtyy vähitellen, käännökset levenevät)</li>
+                  <li><b>Välilyönti</b>: hyppää; pidä pohjassa korkeampaan hyppyyn. Juoksuvauhdista hyppy kantaa pidemmälle</li>
+                  <li><b>C</b> (tai Ctrl): kyykky, hidas hiipiminen. Ctrl+W sulkee selaimen välilehden, joten C on varmempi</li>
+                  <li><b>Q</b>: kieriminen. Paina juuri ennen alastuloa, niin kova pudotus ei pysäytä</li>
+                  <li><b>R</b>: palaa viimeiseen turvalliseen kohtaan</li>
                   <li><b>Hiiri</b>: käännä kameraa hahmon takana</li>
                   <li><b>Tähtää ja klikkaa</b>: käytä ovea tai puhu ihmiselle, kun seisot vieressä</li>
                   <li><b>Hiiren oikea</b>: näytä kohteen toiminnot (käytä, puhu, tarkastele)</li>

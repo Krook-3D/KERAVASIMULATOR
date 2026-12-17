@@ -3,8 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import { playFootstep } from '../../audio/footsteps';
 import * as THREE from 'three';
 import type { WorldXZ } from '../../game/world/projection';
-import { ARRIVE_EPSILON, JUMP, ROLL, rollSpin, WALK_SPEED } from '../../game/world/movement';
-import { createMotion, sampleGround, stepMotion, type MotionState } from '../../game/movement/groundMotion';
+import { ARRIVE_EPSILON, rollSpin } from '../../game/world/movement';
+import { sampleGround } from '../../game/movement/groundMotion';
+import { createMover, PARKOUR, placeMover, speedOf, stepMover, type MoveInput, type Mover } from '../../game/movement/movementController';
+import { gaitFor, landingDip } from '../../game/movement/gait';
 import { ankleFrom, footPlacement, LEG } from '../../game/movement/footPlacement';
 import { sfx } from '../../audio';
 
@@ -13,7 +15,7 @@ import { poseFlail, poseJump, poseLocomotion, poseRoll, resetPose } from './huma
 import { defaultAppearance, type Appearance } from '../../game/player/appearance';
 import { ITEMS } from '../../data/items';
 import { buildItemModel, disposeItemModel } from './items/itemModels';
-import { moveDir, type ControlState } from './controls';
+import { heldMods, moveDir, type ControlState } from './controls';
 
 /** Height of the point the body turns around in a roll (about the belly when tucked). */
 const ROLL_PIVOT = 0.5;
@@ -60,7 +62,10 @@ interface PlayerCharacterProps {
 }
 
 
-/** The player: skinned humanoid with click-to-move, wall sliding and procedural run/idle animation. */
+/** How often a grounded, steady spot is remembered for R (reset), seconds. */
+const SAFE_EVERY = 0.5;
+
+/** The player: skinned humanoid driven by the movement controller, with procedural run/idle animation. */
 export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, groundBelow, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity }: PlayerCharacterProps) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
@@ -70,49 +75,60 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const lastStep = useRef(0);
   const arrivedFor = useRef<WorldXZ | null>(null);
   const steering = useRef(false);
-  /** Jump requested by Space, consumed by the next motion step. */
-  const wantJump = useRef(false);
-  /** Feet position, vertical speed and grounded state (game/movement/groundMotion). */
-  const motion = useRef<MotionState | null>(null);
-  /** Smoothed pelvis drop from foot placement (m). */
+  /** Keys pressed since the last frame (consumed by the next controller step). */
+  const pressed = useRef({ jump: false, roll: false, reset: false });
+  /** Position, momentum and movement state (game/movement/movementController). */
+  const mover = useRef<Mover | null>(null);
+  /** Last steady spot on the ground, for R. */
+  const safe = useRef<{ x: number; y: number; z: number; at: number } | null>(null);
+  /** Smoothed pelvis drop from foot placement (m), crouch depth (m), lean (rad), last speed (m/s), acceleration (m/s²). */
   const footDrop = useRef(0);
-  /** Roll in progress: seconds into it (−cooldown left when ≥ ROLL.time), direction. */
-  const roll = useRef({ t: -1, dx: 0, dz: 0, cool: 0 });
+  const crouch = useRef(0);
+  const lean = useRef(0);
+  const lastSpeed = useRef(0);
+  const accel = useRef(0);
+  /** Time since the last landing (s) and how hard it was, for the legs giving. */
+  const dip = useRef({ t: -1, impact: 0, hold: 0 });
   const canSteerRef = useRef(!!canSteer);
   canSteerRef.current = !!canSteer;
 
-  // Space jumps, Shift rolls (only while you could walk with the keys)
+  // Space jumps, Q rolls, R resets to the last steady spot (only while you could move with the keys)
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.repeat || !canSteerRef.current || scriptRef.current.active) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      const r = roll.current;
       if (e.code === 'Space') {
         e.preventDefault();
-        if (!motion.current?.grounded || r.t >= 0) return;
-        wantJump.current = true;
-        sfx('jump');
-      } else if (e.key === 'Shift') {
-        if (!motion.current?.grounded || r.t >= 0 || r.cool > 0) return;
-        const g = root.current;
-        const [kx, kz] = controlRef ? moveDir(controlRef.current) : [0, 0];
-        const yaw = kx || kz ? Math.atan2(kx, kz) : g?.rotation.y ?? 0;
-        roll.current = { t: 0, dx: Math.sin(yaw), dz: Math.cos(yaw), cool: 0 };
-        if (g) g.rotation.y = yaw;
-        sfx('roll');
+        pressed.current.jump = true;
+      } else if (e.code === 'KeyQ' && !e.ctrlKey && !e.metaKey) {
+        pressed.current.roll = true;
+      } else if (e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) {
+        pressed.current.reset = true;
       }
     };
     window.addEventListener('keydown', down);
     return () => window.removeEventListener('keydown', down);
-  }, [controlRef, scriptRef]);
+  }, [scriptRef]);
+
+  // ?debug=1: window.__keravaMove() reads the controller (state, speed, position)
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('debug')) return;
+    const win = window as unknown as Record<string, unknown>;
+    win.__keravaMove = () => {
+      const m = mover.current;
+      if (!m) return null;
+      const { x, y, z, vy, grounded } = m.motion;
+      return { state: m.state, speed: speedOf(m), x, y, z, vy, grounded, recover: m.recover, yaw: m.yaw };
+    };
+    return () => void delete win.__keravaMove;
+  }, []);
 
   useFrame((_, dtRaw) => {
     // ?debug=1 can slow the player down to look at an animation (window.__keravaSlow = 0.1)
-    const dt = dtRaw * ((window as unknown as { __keravaSlow?: number }).__keravaSlow ?? 1);
+    const dt = Math.min(0.2, dtRaw * ((window as unknown as { __keravaSlow?: number }).__keravaSlow ?? 1));
     const g = root.current;
     if (!g) return;
     const pos = positionRef.current;
-    let moving = false;
     const script = scriptRef.current;
 
     if (script.active) {
@@ -125,53 +141,50 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         poseLocomotion(bn, 0, 0, performance.now() / 1000);
         if (script.flail > 0.01) poseFlail(bn, script.flail, performance.now() / 1000);
       }
+      pressed.current = { jump: false, roll: false, reset: false };
       return;
     }
     if (body.current) body.current.rotation.x = 0;
 
     const ground = (x: number, z: number, y: number) => (groundBelow ? groundBelow(x, z, y) : groundHeight([x, z]));
-    // something else moved the player (teleport, door, cutscene): start the motion there, on the ground
-    let m = motion.current;
-    if (!m || Math.hypot(m.x - pos.x, m.z - pos.z) > 0.5 || Math.abs(m.y - pos.y) > 3) {
-      m = motion.current = createMotion(pos.x, ground(pos.x, pos.z, pos.y + 0.5), pos.z);
+    // something else moved the player (teleport, door, cutscene): start the controller there, on the ground
+    let m = mover.current;
+    if (!m || Math.hypot(m.motion.x - pos.x, m.motion.z - pos.z) > 0.5 || Math.abs(m.motion.y - pos.y) > 3) {
+      const y = ground(pos.x, pos.z, pos.y + 0.5);
+      if (m) placeMover(m, pos.x, y, pos.z);
+      else m = mover.current = createMover(pos.x, y, pos.z, g.rotation.y);
+      safe.current = null;
     }
     const blocked = (x: number, z: number, fx: number, fz: number) => !!collider?.isBlocked([x, z]) || !!extraBlocked?.([x, z], [fx, fz], true);
-    const rl = roll.current;
-    if (rl.cool > 0) rl.cool -= dt;
-    const rolling = rl.t >= 0;
-    const [kx, kz] = canSteer && controlRef && !rolling ? moveDir(controlRef.current) : [0, 0];
-    // what the player wants this frame: a direction, a speed, and how far at most
-    let dirX = 0, dirZ = 0, speed = 0, maxDist: number | undefined;
-    let turnTo: number | null = null, turnRate = 14;
+    const keys = pressed.current;
+    pressed.current = { jump: false, roll: false, reset: false };
+    const steer = !!canSteer && !!controlRef;
+    const t = performance.now() / 1000;
+
+    // R: back to the last steady spot on the ground
+    if (steer && keys.reset && safe.current) {
+      const s = safe.current;
+      placeMover(m, s.x, s.y, s.z);
+      dip.current.t = -1;
+    }
+
+    // what the player wants this frame
+    const [kx, kz] = steer ? moveDir(controlRef!.current) : [0, 0];
+    const mods = steer ? heldMods(controlRef!.current) : { sprint: false, crouch: false, jump: false };
+    const input: MoveInput = {
+      dirX: kx, dirZ: kz, sprint: mods.sprint, crouch: mods.crouch, jumpHeld: mods.jump,
+      jumpPressed: steer && keys.jump, rollPressed: steer && keys.roll,
+    };
     let toTarget = false;
-    if (rolling) {
-      // the roll carries you forward whatever the keys say
-      rl.t += dt;
-      dirX = rl.dx;
-      dirZ = rl.dz;
-      speed = ROLL.speed;
-      maxDist = ROLL.speed * Math.min(dt, Math.max(0, ROLL.time - (rl.t - dt)));
-      if (rl.t >= ROLL.time) {
-        rl.t = -1;
-        rl.cool = ROLL.cooldown;
-        if (visible) sfx('land', { gain: 0.6 });
-      }
-      if (target) arrivedFor.current = target;
-      moving = true;
-    } else if (kx || kz) {
+    if (kx || kz) {
       if (!steering.current) {
         steering.current = true;
         onSteerStart?.();
       }
-      dirX = kx;
-      dirZ = kz;
-      speed = WALK_SPEED;
-      turnTo = Math.atan2(kx, kz);
-      moving = true;
     } else if (steering.current) {
       steering.current = false;
       onSteerEnd?.([pos.x, pos.z]);
-    } else if (target && arrivedFor.current !== target) {
+    } else if (target && arrivedFor.current !== target && m.state !== 'roll') {
       const dx = target[0] - pos.x;
       const dz = target[1] - pos.z;
       const dist = Math.hypot(dx, dz);
@@ -179,67 +192,75 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         arrivedFor.current = target;
         onArrive(target);
       } else {
-        dirX = dx / dist;
-        dirZ = dz / dist;
-        speed = WALK_SPEED;
-        maxDist = dist;
-        turnTo = Math.atan2(dx, dz);
-        turnRate = 12;
+        input.dirX = dx / dist;
+        input.dirZ = dz / dist;
+        input.arriveDist = dist;
         toTarget = true;
-        moving = true;
       }
     }
-    const jump = wantJump.current && m.grounded ? JUMP.speed : 0;
-    wantJump.current = false;
-    // in the air the body keeps the take-off velocity (a little steering only: air control comes with the parkour controller)
-    // long frames are split so the motion is the same at any frame rate (and a slow frame can't skip a ledge)
-    const res = { moved: 0, blocked: false, landed: null as number | null };
-    const chunks = Math.min(8, Math.max(1, Math.ceil(dt / (1 / 30))));
-    for (let c = 0; c < chunks; c++) {
-      const r = stepMotion(m, { dirX, dirZ, speed, jump: c === 0 ? jump : 0, maxDist: maxDist === undefined ? undefined : Math.max(0, maxDist - res.moved) }, dt / chunks, ground, blocked);
-      res.moved += r.moved;
-      res.blocked ||= r.blocked;
-      if (r.landed !== null) res.landed = r.landed;
+    if (activity && !(input.dirX || input.dirZ) && speedOf(m) < 0.3) {
+      // doing something on the spot: turn to face it
+      const want = Math.atan2(activity.face[0] - pos.x, activity.face[1] - pos.z);
+      let diff = want - m.yaw;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      m.yaw += diff * Math.min(1, dt * 6);
     }
-    if (toTarget && res.blocked && res.moved < 1e-3) {
+
+    const ev = stepMover(m, input, dt, ground, blocked);
+    const mo = m.motion;
+    if (toTarget && ev.blocked && ev.moved < 1e-3) {
       // fully blocked on the way to a target: stop where we are
       arrivedFor.current = target;
-      onArrive([m.x, m.z]);
+      onArrive([mo.x, mo.z]);
     }
-    if (res.landed !== null && visible) sfx('land', { gain: Math.min(1, 0.4 + res.landed / 10) });
-    if (turnTo !== null) {
-      let diff = turnTo - g.rotation.y;
+    if (m.state === 'roll' && target) arrivedFor.current = target;
+    if (visible) {
+      if (ev.jumped) sfx('jump');
+      if (ev.rolled) sfx('roll');
+      if (ev.landed !== null && ev.landing !== 'roll') sfx('land', { gain: Math.min(1, 0.4 + ev.landed / 10) });
+    }
+    if (ev.landed !== null) dip.current = { t: 0, impact: ev.landing === 'roll' ? 0 : ev.landed, hold: ev.landing === 'veryHard' ? 0.45 : ev.landing === 'hard' ? 0.15 : 0 };
+    else if (dip.current.t >= 0) dip.current.t += dt;
+
+    // remember steady ground for R
+    const steady = mo.grounded && (m.state === 'idle' || m.state === 'walk' || m.state === 'jog' || m.state === 'sprint' || m.state === 'crouch') && m.stateTime > 0.3;
+    if (steady && (!safe.current || t - safe.current.at > SAFE_EVERY)) safe.current = { x: mo.x, y: mo.y, z: mo.z, at: t };
+
+    // facing follows the controller, smoothed a little for the eye
+    {
+      let diff = m.yaw - g.rotation.y;
       diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      g.rotation.y += diff * Math.min(1, dt * turnRate);
+      g.rotation.y += diff * Math.min(1, dt * 20);
     }
-    if (activity && !moving) {
-      const want = Math.atan2(activity.face[0] - pos.x, activity.face[1] - pos.z);
-      let diff = want - g.rotation.y;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      g.rotation.y += diff * Math.min(1, dt * 6);
-    }
-    pos.set(m.x, m.y, m.z);
+    pos.set(mo.x, mo.y, mo.z);
     g.position.copy(pos);
-    const airborne = !m.grounded;
-    const airY = airborne ? Math.max(0, m.y - ground(m.x, m.z, m.y)) : 0;
-    run.current = THREE.MathUtils.lerp(run.current, moving ? 1 : 0, Math.min(1, dt * (moving ? 10 : 7)));
-    walkPhase.current += dt * 11 * run.current;
+
+    // ---- animation ----
+    const sp = speedOf(m);
+    accel.current = THREE.MathUtils.lerp(accel.current, (sp - lastSpeed.current) / Math.max(1e-3, dt), Math.min(1, dt * 8));
+    lastSpeed.current = sp;
+    const rolling = m.state === 'roll';
+    const airborne = !mo.grounded;
+    const airY = airborne ? Math.max(0, mo.y - ground(mo.x, mo.z, mo.y)) : 0;
+    const gait = gaitFor(m.state, sp);
+    run.current = THREE.MathUtils.lerp(run.current, gait.stride, Math.min(1, dt * 10));
+    walkPhase.current += dt * gait.cadence;
     // a footstep every half stride (the legs swing on sin(phase))
     const step = Math.floor(walkPhase.current / Math.PI);
     if (step !== lastStep.current) {
       lastStep.current = step;
-      if (moving && visible && !airborne && !rolling) playFootstep();
+      if (sp > 0.5 && visible && !airborne && !rolling) playFootstep();
     }
     const bn = bones.current;
-    const k = rolling ? Math.min(rl.t, ROLL.time) / ROLL.time : 0;
+    const k = rolling ? Math.min(m.stateTime, PARKOUR.rollTime) / PARKOUR.rollTime : 0;
     if (body.current) {
       body.current.rotation.x = rolling ? rollSpin(k) : 0;
       body.current.position.y = ROLL_PIVOT;
     }
     if (bn) {
-      poseLocomotion(bn, walkPhase.current, airborne || rolling ? 0 : run.current, performance.now() / 1000);
+      poseLocomotion(bn, walkPhase.current, airborne || rolling ? 0 : run.current, t);
       if (rolling) poseRoll(bn, Math.min(1, Math.sin(Math.PI * k) * 2.2));
-      else if (airborne) poseJump(bn, Math.min(1, Math.max(airY, m.vy > 0 ? 0.35 : airY) / 0.35));
+      else if (airborne) poseJump(bn, Math.min(1, Math.max(airY, mo.vy > 0 ? 0.35 : airY) / 0.35));
       else if (activity?.pose === 'fish') {
         // both hands on the rod, out in front
         bn.upperArmR.rotation.set(-0.75, 0.25, -0.05);
@@ -249,7 +270,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       } else if (activity?.pose === 'chop' || activity?.pose === 'mine') {
         // both hands on the handle: wind up over the shoulder, then a fast strike down
         const period = activity.period ?? 2;
-        const ph = (performance.now() / 1000 / period) % 1;
+        const ph = (t / period) % 1;
         const k = ph < 0.7 ? ph / 0.7 : 1 - (ph - 0.7) / 0.3; // slow lift, quick hit
         const up = activity.pose === 'mine' ? -2.6 : -2.2;
         const lift = -0.5 + (up + 0.5) * k * k;
@@ -259,36 +280,41 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         bn.forearmL.rotation.x = -0.6 - 0.4 * k;
       }
     }
-    // feet on uneven ground: plant each foot on the ground under it, lower the hips for the downhill one
+    // feet on uneven ground: plant each foot on the ground under it, lower the hips for the downhill one,
+    // and bend the knees for a crouch or a landing
     if (bn) {
       const plant = !airborne && !rolling ? 1 : 0;
       const yaw = g.rotation.y;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       const sx = Math.cos(yaw), sz = -Math.sin(yaw);
       const scale = outfit.height ?? 1;
-      const here = sampleGround(ground, m.x, m.z, m.y);
+      const here = sampleGround(ground, mo.x, mo.z, mo.y);
       const slope = here.grade * (here.uphill[0] * fx + here.uphill[1] * fz) * plant;
       const legs = (['L', 'R'] as const).map((side) => ({ thighX: bn[`thigh${side}`].rotation.x, shinX: bn[`shin${side}`].rotation.x, footX: bn[`foot${side}`].rotation.x }));
       const offsets = legs.map((l, i) => {
         if (!plant) return 0;
         const f = ankleFrom(l.thighX, l.shinX, LEG.thigh * scale, LEG.shin * scale).fwd;
         const side = (i === 0 ? 0.1 : -0.1) * scale;
-        const px = m.x + fx * f + sx * side, pz = m.z + fz * f + sz * side;
+        const px = mo.x + fx * f + sx * side, pz = mo.z + fz * f + sz * side;
         // a foot over a drop or a wall stays with the body: only small differences are the ground's shape
-        const off = ground(px, pz, m.y + 0.3) - m.y;
+        const off = ground(px, pz, mo.y + 0.3) - mo.y;
         return Math.abs(off) < 0.35 ? off : 0;
       });
-      const plan = footPlacement(legs, offsets, slope, scale);
-      footDrop.current = THREE.MathUtils.lerp(footDrop.current, plan.pelvisDrop, Math.min(1, dt * 12));
-      bn.hips.position.y -= footDrop.current / scale;
+      crouch.current = THREE.MathUtils.lerp(crouch.current, plant ? gait.crouch : 0, Math.min(1, dt * 12));
+      const give = plant ? landingDip(dip.current.t, dip.current.impact, dip.current.hold) : 0;
+      const plan = footPlacement(legs, offsets, slope, scale, 0.3, (crouch.current + give) * scale);
+      footDrop.current = THREE.MathUtils.lerp(footDrop.current, plan.pelvisDrop - (crouch.current + give) * scale, Math.min(1, dt * 12));
+      bn.hips.position.y -= (footDrop.current + (crouch.current + give) * scale) / scale;
       (['L', 'R'] as const).forEach((side, i) => {
         const l = plan.legs[i]!;
         bn[`thigh${side}`].rotation.x = l.thighX;
         bn[`shin${side}`].rotation.x = l.shinX;
         bn[`foot${side}`].rotation.x = l.footX;
       });
-      // lean into a climb, sit back a little going down
-      bn.spine.rotation.x += THREE.MathUtils.clamp(slope, -0.5, 0.5) * 0.35 * run.current;
+      // lean into a climb, sit back a little going down; lean into a sprint and into speeding up, back when braking
+      const want = gait.lean + THREE.MathUtils.clamp(accel.current * 0.012, -0.15, 0.12) + give * 0.8;
+      lean.current = THREE.MathUtils.lerp(lean.current, plant ? want : 0, Math.min(1, dt * 8));
+      bn.spine.rotation.x += THREE.MathUtils.clamp(slope, -0.5, 0.5) * 0.35 * run.current + lean.current;
     }
   });
 

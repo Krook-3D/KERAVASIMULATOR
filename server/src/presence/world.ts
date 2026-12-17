@@ -7,7 +7,7 @@ import { DEFAULT_SCENE, type AnimState, type PlayerLook, type PublicPlayer, type
 import { SpatialGrid } from './grid';
 
 export interface WorldOptions {
-  /** Max accepted speed in m/s (walk is 7, running will be faster). */
+  /** Max accepted speed in m/s (a jog is 5.6, a sprint 8.4, a roll at most 8.9). */
   maxSpeed: number;
   /** Multiplier on allowed distance to absorb network jitter. */
   tolerance: number;

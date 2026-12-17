@@ -42,11 +42,14 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 | Näppäin | Toiminto |
 | --- | --- |
 | Klikkaus pelialueelle | Lukitsee hiiren, ja hiiri kääntää kameraa |
-| Nuolet tai WASD | Liikkuminen kameran suuntaan |
+| Nuolet tai WASD | Liikkuminen kameran suuntaan (hölkkä) |
+| Shift pohjassa | Juoksu täysillä |
+| C (tai Ctrl) | Kyykky. Ctrl+W sulkee selaimen välilehden, joten C on varmempi |
+| Q | Kieriminen. Juuri ennen alastuloa painettuna kova pudotus ei pysäytä |
+| R | Palaa viimeiseen turvalliseen kohtaan |
 | E | Käytä lähintä kohdetta (ovi, hylly, laite, NPC) |
 | Hiiren oikea nappi | Kohteen toimintovalikko |
-| Välilyönti | Hyppy. Pakotilanteissa hakkaa paetaksesi, kalastaessa iske |
-| Shift | Kieriminen eteenpäin |
+| Välilyönti | Hyppy, pohjassa pidettynä korkeampi. Pakotilanteissa hakkaa paetaksesi, kalastaessa iske |
 | Nuolinäppäimet sparrissa | Paina ruudulla näkyvää nuolta ajoissa (Ahjon paini- ja thaiboxing-sparrit) |
 | Autossa W/S, A/D, välilyönti | Kaasu ja jarru, ohjaus, käsijarru. E nousee kyytiin ja pois |
 | M | Äänet päälle tai pois |
@@ -56,7 +59,7 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 
 - **Kerava 3D:nä:** maasto ja mäet, asema ja lähijuna, radan ylitykset, kadut suojateineen ja jalkakäytävineen, metsät, katulamput, minikartta ja vuorokausirytmi (36 minuutin päivä, ilta, yö ja tähdet).
 - **Kolmetoista taitoa:** Voima, Kestävyys, Juoksu, Ruoanlaitto, Kalastus, Hustlaus, Art, Kamppailu, Rakentaminen, Puunhakkuu, Louhinta, Käsityö ja Kyttien pakoilu, tasot 1–99.
-- **Liikkuminen jalan:** juoksu, hyppy (välilyönti) ja kieriminen (Shift) omilla animaatioillaan.
+- **Liikkuminen jalan:** liikeohjain, jossa vauhti kiihtyy ja hiipuu, käännökset levenevät vauhdissa ja kova peruutus luistaa. Hölkkä, juoksu (Shift), kyykky (C), vaihtelevan korkuinen hyppy, ilmaohjaus, kovat ja pehmeät alastulot sekä kieriminen (Q).
 - **Hahmo:** hahmonluonti, parturi, vartalo joka muuttuu treenin mukaan, karma-aura ja kolmannen persoonan kamera.
 - **Sisätilat:** oma koti, Prisma, Alepa, Motonet, K-Rauta, kuntosali, uimahalli, Ahjo Training Center, parturi, poliisiasema, putka, asema ja tunneli.
 - **Aktiviteetit:** painot, uinti, säkki, Ahjon paini- ja thaiboxing-sparrit (nuolinäppäin oikeaan aikaan tai vastustaja niputtaa sinut ja XP jää pienemmäksi), kahdeksan reseptin kokkaus, vapaalla kädellä maalattavat graffitit ja rakentaminen.

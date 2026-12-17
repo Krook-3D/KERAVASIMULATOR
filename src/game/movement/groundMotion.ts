@@ -97,6 +97,13 @@ export interface MotionInput {
   jump?: number;
   /** Don't move further than this horizontally this step (walking up to a target). */
   maxDist?: number;
+  /**
+   * Horizontal velocity to move with this step, on the ground or in the air
+   * (a controller with its own momentum and air control). Overrides dir/speed.
+   */
+  vel?: [number, number];
+  /** Gravity for this step (m/s²); MOTION.gravity when left out. */
+  gravity?: number;
 }
 
 export interface MotionResult {
@@ -136,7 +143,10 @@ export function stepMotion(s: MotionState, input: MotionInput, dt: number, groun
   // horizontal velocity: steered on the ground, carried in the air
   let vx: number, vz: number;
   const wants = input.dirX !== 0 || input.dirZ !== 0;
-  if (s.grounded) {
+  if (input.vel) {
+    vx = input.vel[0];
+    vz = input.vel[1];
+  } else if (s.grounded) {
     const k = wants ? input.speed * slopeSpeedFactor(sampleGround(ground, s.x, s.z, s.y), input.dirX, input.dirZ) : 0;
     vx = input.dirX * k;
     vz = input.dirZ * k;
@@ -207,7 +217,7 @@ export function stepMotion(s: MotionState, input: MotionInput, dt: number, groun
     } else {
       s.airTime += subDt;
       const vy0 = s.vy;
-      s.vy -= MOTION.gravity * subDt;
+      s.vy -= (input.gravity ?? MOTION.gravity) * subDt;
       s.y += (vy0 + s.vy) * 0.5 * subDt;
       const g = ground(s.x, s.z, s.y + 0.3);
       if (s.y <= g && s.vy <= 0) {

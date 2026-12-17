@@ -46,4 +46,14 @@ describe('foot placement', () => {
   it('never drops the hips further than the limit', () => {
     expect(footPlacement([stand, stand], [0, -1], 0).pelvisDrop).toBe(0.3);
   });
+  it('crouching lowers the hips and bends the knees with the feet staying on the ground', () => {
+    const p = footPlacement([stand, stand], [0, 0], 0, 1, 0.3, 0.25);
+    expect(p.pelvisDrop).toBeCloseTo(0.25, 6);
+    const hip = 0.915;
+    const flat = hip - ankleFrom(stand.thighX, stand.shinX).down;
+    for (const l of p.legs) {
+      expect(hip - p.pelvisDrop - ankleFrom(l.thighX, l.shinX).down).toBeCloseTo(flat, 4);
+      expect(l.shinX).toBeGreaterThan(0.8);
+    }
+  });
 });
