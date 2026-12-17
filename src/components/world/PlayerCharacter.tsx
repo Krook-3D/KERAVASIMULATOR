@@ -4,14 +4,15 @@ import { playFootstep } from '../../audio/footsteps';
 import * as THREE from 'three';
 import type { WorldXZ } from '../../game/world/projection';
 import { ARRIVE_EPSILON, rollSpin } from '../../game/world/movement';
-import { sampleGround } from '../../game/movement/groundMotion';
+import { sampleGround, type BlockedFn } from '../../game/movement/groundMotion';
+import { solidBlocked, solidGround, type SolidSource } from '../../game/parkour/solids';
 import { createMover, PARKOUR, placeMover, speedOf, stepMover, type MoveInput, type Mover } from '../../game/movement/movementController';
 import { gaitFor, landingDip } from '../../game/movement/gait';
 import { ankleFrom, footPlacement, LEG } from '../../game/movement/footPlacement';
 import { sfx } from '../../audio';
 
 import { Humanoid, type HumanBones, type Outfit } from './humanoid/Humanoid';
-import { poseFlail, poseJump, poseLocomotion, poseRoll, resetPose } from './humanoid/animate';
+import { poseClimb, poseFlail, poseHang, poseJump, poseLocomotion, poseRoll, poseSlide, poseVault, resetPose } from './humanoid/animate';
 import { defaultAppearance, type Appearance } from '../../game/player/appearance';
 import { ITEMS } from '../../data/items';
 import { buildItemModel, disposeItemModel } from './items/itemModels';
@@ -59,6 +60,8 @@ interface PlayerCharacterProps {
   onSteerEnd?: (point: WorldXZ) => void;
   /** Standing still doing something (fishing): face this point and hold the pose. */
   activity?: { face: WorldXZ; pose: 'fish' | 'chop' | 'mine'; period?: number } | null;
+  /** Solids with heights (outdoors): stood on and run into instead of the flat collider. */
+  solids?: readonly SolidSource[];
 }
 
 
@@ -66,7 +69,7 @@ interface PlayerCharacterProps {
 const SAFE_EVERY = 0.5;
 
 /** The player: skinned humanoid driven by the movement controller, with procedural run/idle animation. */
-export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, groundBelow, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity }: PlayerCharacterProps) {
+export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, groundBelow, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity, solids }: PlayerCharacterProps) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
@@ -144,9 +147,10 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       pressed.current = { jump: false, roll: false, reset: false };
       return;
     }
-    if (body.current) body.current.rotation.x = 0;
+    if (body.current) body.current.rotation.set(0, 0, 0);
 
-    const ground = (x: number, z: number, y: number) => (groundBelow ? groundBelow(x, z, y) : groundHeight([x, z]));
+    const base = (x: number, z: number, y: number) => (groundBelow ? groundBelow(x, z, y) : groundHeight([x, z]));
+    const ground = solids ? solidGround(base, solids) : base;
     // something else moved the player (teleport, door, cutscene): start the controller there, on the ground
     let m = mover.current;
     if (!m || Math.hypot(m.motion.x - pos.x, m.motion.z - pos.z) > 0.5 || Math.abs(m.motion.y - pos.y) > 3) {
@@ -155,7 +159,9 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       else m = mover.current = createMover(pos.x, y, pos.z, g.rotation.y);
       safe.current = null;
     }
-    const blocked = (x: number, z: number, fx: number, fz: number) => !!collider?.isBlocked([x, z]) || !!extraBlocked?.([x, z], [fx, fz], true);
+    const blocked: BlockedFn = solids
+      ? solidBlocked(solids, (x, z, fx, fz) => !!extraBlocked?.([x, z], [fx, fz], true))
+      : (x, z, fx, fz) => !!collider?.isBlocked([x, z]) || !!extraBlocked?.([x, z], [fx, fz], true);
     const keys = pressed.current;
     pressed.current = { jump: false, roll: false, reset: false };
     const steer = !!canSteer && !!controlRef;
@@ -170,10 +176,10 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
 
     // what the player wants this frame
     const [kx, kz] = steer ? moveDir(controlRef!.current) : [0, 0];
-    const mods = steer ? heldMods(controlRef!.current) : { sprint: false, crouch: false, jump: false };
+    const mods = steer ? heldMods(controlRef!.current) : { sprint: false, crouch: false, jump: false, freestyle: false };
     const input: MoveInput = {
       dirX: kx, dirZ: kz, sprint: mods.sprint, crouch: mods.crouch, jumpHeld: mods.jump,
-      jumpPressed: steer && keys.jump, rollPressed: steer && keys.roll,
+      jumpPressed: steer && keys.jump, rollPressed: steer && keys.roll, freestyle: mods.freestyle,
     };
     let toTarget = false;
     if (kx || kz) {
@@ -215,7 +221,12 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     }
     if (m.state === 'roll' && target) arrivedFor.current = target;
     if (visible) {
-      if (ev.jumped) sfx('jump');
+      const a = ev.action;
+      if (a === 'vault' || a === 'kong' || a === 'mantle' || a === 'climb' || a === 'climbUp') sfx('vault');
+      else if (a === 'grab') sfx('grab');
+      else if (a === 'wallClimb' || a === 'wallrun') sfx('wallStep');
+      else if (a === 'slide') sfx('slide');
+      if (ev.jumped) sfx(a === 'walljump' ? 'wallStep' : 'jump');
       if (ev.rolled) sfx('roll');
       if (ev.landed !== null && ev.landing !== 'roll') sfx('land', { gain: Math.min(1, 0.4 + ev.landed / 10) });
     }
@@ -240,7 +251,13 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     accel.current = THREE.MathUtils.lerp(accel.current, (sp - lastSpeed.current) / Math.max(1e-3, dt), Math.min(1, dt * 8));
     lastSpeed.current = sp;
     const rolling = m.state === 'roll';
-    const airborne = !mo.grounded;
+    const tr = m.trav;
+    const hanging = m.state === 'hang';
+    const sliding = m.state === 'slide';
+    const wallrun = m.state === 'wallrun';
+    // on a wall, on a ledge or in a move the body is posed by the move, not by the air or the feet
+    const posed = !!tr || hanging || sliding || wallrun;
+    const airborne = !mo.grounded && !posed;
     const airY = airborne ? Math.max(0, mo.y - ground(mo.x, mo.z, mo.y)) : 0;
     const gait = gaitFor(m.state, sp);
     run.current = THREE.MathUtils.lerp(run.current, gait.stride, Math.min(1, dt * 10));
@@ -249,17 +266,31 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     const step = Math.floor(walkPhase.current / Math.PI);
     if (step !== lastStep.current) {
       lastStep.current = step;
-      if (sp > 0.5 && visible && !airborne && !rolling) playFootstep();
+      if (sp > 0.5 && visible && !airborne && !rolling && !posed) playFootstep();
+      else if (wallrun && visible) sfx('wallStep', { gain: 0.6 });
     }
     const bn = bones.current;
     const k = rolling ? Math.min(m.stateTime, PARKOUR.rollTime) / PARKOUR.rollTime : 0;
     if (body.current) {
-      body.current.rotation.x = rolling ? rollSpin(k) : 0;
+      body.current.rotation.x = rolling ? rollSpin(k) : sliding ? -0.25 : 0;
+      // running on a wall: feet on it, the body leaning out from it
+      body.current.rotation.z = wallrun && m.wall ? -m.wall.side * 0.5 : 0;
       body.current.position.y = ROLL_PIVOT;
     }
     if (bn) {
-      poseLocomotion(bn, walkPhase.current, airborne || rolling ? 0 : run.current, t);
+      resetPose(bn);
+      poseLocomotion(bn, walkPhase.current, wallrun ? 1 : airborne || rolling || posed ? 0 : run.current, t);
       if (rolling) poseRoll(bn, Math.min(1, Math.sin(Math.PI * k) * 2.2));
+      else if (hanging) poseHang(bn, t);
+      else if (sliding) poseSlide(bn, Math.min(1, m.stateTime / 0.12));
+      else if (tr) {
+        const kk = Math.min(1, tr.t / tr.dur);
+        if (tr.kind === 'vault' || tr.kind === 'kong') poseVault(bn, kk, tr.kind === 'kong');
+        else if (tr.kind === 'wallClimb') {
+          poseLocomotion(bn, walkPhase.current * 1.4, 1, t);
+          bn.upperArmL.rotation.x = bn.upperArmR.rotation.x = -2.2 * kk;
+        } else poseClimb(bn, kk, tr.kind === 'mantle' ? 0.5 : 1);
+      }
       else if (airborne) poseJump(bn, Math.min(1, Math.max(airY, mo.vy > 0 ? 0.35 : airY) / 0.35));
       else if (activity?.pose === 'fish') {
         // both hands on the rod, out in front
@@ -283,7 +314,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     // feet on uneven ground: plant each foot on the ground under it, lower the hips for the downhill one,
     // and bend the knees for a crouch or a landing
     if (bn) {
-      const plant = !airborne && !rolling ? 1 : 0;
+      const plant = !airborne && !rolling && !posed ? 1 : 0;
       const yaw = g.rotation.y;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       const sx = Math.cos(yaw), sz = -Math.sin(yaw);

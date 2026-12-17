@@ -252,6 +252,27 @@ export const SOUNDS = {
     noise(v, { f: 420, at: 0.12, d: 0.08, g: 0.35 });
     noise(v, { f: 380, at: 0.4, d: 0.1, g: 0.4 });
   },
+  /** Hands slapping a top: a vault or a climb. */
+  vault: (v: Voice) => {
+    noise(v, { filter: 'bandpass', f: r(1400, 1900), q: 1.3, d: 0.035, g: 0.32 });
+    noise(v, { filter: 'bandpass', f: r(1200, 1700), q: 1.3, at: 0.045, d: 0.03, g: 0.26 });
+    noise(v, { filter: 'bandpass', f: 700, f2: 1500, q: 0.8, at: 0.06, d: 0.16, g: 0.08 });
+  },
+  /** Catching a ledge: a grip and the body hitting the wall. */
+  grab: (v: Voice) => {
+    noise(v, { filter: 'bandpass', f: 1700, q: 1.6, d: 0.03, g: 0.3 });
+    noise(v, { f: 300, at: 0.03, d: 0.1, g: 0.35 });
+    tone(v, { f: 90, f2: 60, at: 0.03, d: 0.08, g: 0.1 });
+  },
+  /** Shoes scuffing up or along a wall. */
+  wallStep: (v: Voice) => {
+    noise(v, { filter: 'bandpass', f: r(900, 1300), f2: 500, q: 1, d: 0.07, g: 0.22 });
+  },
+  /** Sliding along the ground on clothes and shoes. */
+  slide: (v: Voice) => {
+    noise(v, { filter: 'bandpass', f: 1100, f2: 450, q: 0.6, a: 0.02, d: 0.65, g: 0.2 });
+    noise(v, { filter: 'highpass', f: 3000, a: 0.02, d: 0.4, g: 0.04 });
+  },
 
   // ---------------------------------------------------------------- footsteps
   stepSoft: (v: Voice) => {

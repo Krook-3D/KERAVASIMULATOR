@@ -107,6 +107,8 @@ export function useDebugHook(d: {
       ui: () => ({ atTrain: transit.atTrain?.id, spots: d.spots.length, atBusStop: transit.atBusStop?.id, busRun: transit.busRun?.mode, scene: d.scene, cutscene: d.cutscene }),
       local: (x: number, z: number) => (w.layout ? toWorld(w.layout, [x, z]) : null),
       ground: (x: number, z: number) => [w.terrain?.heightAt(x, z), w.terrain?.surfaceAt(x, z), positionRef.current.y],
+      /** The whole world setup, for scripted checks. */
+      setup: w,
     };
   });
 }

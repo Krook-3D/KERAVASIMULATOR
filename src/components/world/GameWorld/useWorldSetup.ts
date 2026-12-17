@@ -15,6 +15,11 @@ import { findSavioStation, SAVIO_TRAVEL_ENABLED } from '../../../game/world/savi
 import { SITES } from '../../../game/world/sites';
 import { placeBusStops, type BusStop } from '../../../game/world/transit';
 import { BuildingCollider } from '../../../game/world/collision';
+import { buildingBase, isSmallHouse } from '../../../game/world/geometry';
+import type { SolidSource } from '../../../game/parkour/solids';
+import { inYard, placeYard } from '../../../game/parkour/yard';
+import { carSolidSections } from '../vehicles/carBodies';
+import { bodyRoll } from '../../../game/vehicle/traffic';
 import { WaterIndex, waterBlocks } from '../../../game/world/water';
 import type { Passable } from '../../../game/world/nav';
 import {
@@ -90,8 +95,14 @@ export function useWorldSetup(scene: SceneId) {
   const collider = useMemo(() => {
     if (!world || !layout) return null;
     const extra = [...stationFootprints(layout), PRISON_FOOTPRINT].map((footprint) => ({ footprint, height: 8 }));
-    return new BuildingCollider([...world.buildings, ...extra]);
-  }, [world, layout]);
+    // flat roofs can be stood on (their walls start below the ground on slopes); pitched house roofs and the station stay solid
+    const roofs = new Set(world.buildings);
+    return new BuildingCollider([...world.buildings, ...extra], (b) => {
+      if (!roofs.has(b) || isSmallHouse(b)) return null;
+      const base = buildingBase(b, terrain);
+      return [base - 4, base + b.height];
+    });
+  }, [world, layout, terrain]);
 
   const water = useMemo(() => (world ? new WaterIndex(world) : null), [world]);
 
@@ -121,7 +132,9 @@ export function useWorldSetup(scene: SceneId) {
   const extraBlocked = useCallback(
     (p: WorldXZ, from?: WorldXZ, layered = false) => {
       if (scene !== 'world' || !layout) return false;
-      if (isTrackBlocked(layout, p) || !!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p)) return true;
+      if (isTrackBlocked(layout, p)) return true;
+      // layered callers (the player) check props and buildings with their heights themselves
+      if (!layered && (!!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p))) return true;
       if (water && waterBlocks(water, p, from)) return true;
       if (!from) return false;
       if (bridgeBlocked(layout, p, from)) return true;
@@ -138,6 +151,7 @@ export function useWorldSetup(scene: SceneId) {
     const tori = lngLatToWorld(TORI_LNGLAT);
     const free = (p: WorldXZ) =>
       !collider.isBlocked(p, 3) &&
+      !inYard(p, 12) &&
       !isTrackBlocked(layout, p) &&
       !isInStationClearZone(layout, p) &&
       dist(p, PRISON_AT) > 70 &&
@@ -152,6 +166,7 @@ export function useWorldSetup(scene: SceneId) {
     const tori = lngLatToWorld(TORI_LNGLAT);
     const free = (p: WorldXZ) =>
       !collider.isBlocked(p, 4) &&
+      !inYard(p, 25) &&
       !isTrackBlocked(layout, p) &&
       !isInStationClearZone(layout, p) &&
       dist(p, PRISON_AT) > 70 &&
@@ -163,7 +178,7 @@ export function useWorldSetup(scene: SceneId) {
   const inQuarry = useCallback((p: WorldXZ) => quarries.some((q) => dist(p, q.at) < 11), [quarries]);
   const inPlot = useCallback((p: WorldXZ) => plots.some((pl) => Math.abs(p[0] - pl.at[0]) < pl.size / 2 + 1 && Math.abs(p[1] - pl.at[1]) < pl.size / 2 + 1), [plots]);
   const excludeTrees = useCallback(
-    (p: WorldXZ) => (layout ? isInStationClearZone(layout, p) : false) || dist(p, PRISON_AT) < 45 || dist(p, PORSSI_AT) < 24 || inPlot(p) || inQuarry(p),
+    (p: WorldXZ) => (layout ? isInStationClearZone(layout, p) : false) || dist(p, PRISON_AT) < 45 || dist(p, PORSSI_AT) < 24 || inPlot(p) || inQuarry(p) || inYard(p, 3),
     [layout, inPlot, inQuarry],
   );
   const grassBlocked = useCallback((p: WorldXZ) => !!collider?.isBlocked(p, 0.6) || (Math.abs(p[0] - PORSSI_AT[0]) < 10.5 && Math.abs(p[1] - PORSSI_AT[1]) < 7.5) || (layout ? isTrackBlocked(layout, p) || isInStationClearZone(layout, p) : false), [collider, layout]);
@@ -224,7 +239,7 @@ export function useWorldSetup(scene: SceneId) {
   }, [world, collider, terrain, layout, doors, placed, npcPassable]);
   const cookSpots = useMemo(() => {
     if (!world || !collider || !terrain || !layout) return [];
-    return placeCookSpots(world, (p) => !collider.isBlocked(p, 3) && !isTrackBlocked(layout, p) && terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2);
+    return placeCookSpots(world, (p) => !collider.isBlocked(p, 3) && !inYard(p, 4) && !isTrackBlocked(layout, p) && terrain.heightAt(p[0], p[1]) >= terrain.surfaceAt(p[0], p[1]) - 0.2);
   }, [world, collider, terrain, layout]);
 
   const busStops = useMemo((): BusStop[] => {
@@ -282,21 +297,33 @@ export function useWorldSetup(scene: SceneId) {
 
   const ready = !!(world && collider && layout && terrain && doors);
 
+  /** The parkour training yard's blocks, standing on the ground. */
+  const yard = useMemo(() => (terrain ? placeYard((x, z) => terrain.groundAt(x, z)) : []), [terrain]);
+
   const propCollider = useMemo(() => {
     const c = new PropCollider();
+    const g = (x: number, z: number) => (terrain ? terrain.surfaceAt(x, z) : 0);
+    for (const b of yard) c.box(b.cx, b.cz, b.w / 2, b.d / 2, 0, b.top, b.bottom);
     for (const l of streetProps.lamps) c.circle(l.x, l.z, 0.18);
-    // parked cars: 1.75 m × 4.1 m, long side along the car's heading
-    for (const car of streetProps.cars) c.box(car.x, car.z, 0.9, 2.08, car.rotation);
+    // parked cars: bonnet, windscreen, roof and boot as blocks you can climb on (same body roll as StreetProps)
+    for (const car of streetProps.cars) {
+      const { halfWidth, sections } = carSolidSections(bodyRoll((car.variant * 7.31) % 1));
+      const y = car.y ?? g(car.x, car.z);
+      for (const [z0, z1, top] of sections) c.boxIn(car.x, car.z, car.rotation, 0, (z0 + z1) / 2, halfWidth, (z1 - z0) / 2, y + top, y);
+    }
     for (const t of trees) c.circle(t.x, t.z, 0.22 * t.scale);
     for (const q of quarries) for (const r of q.rocks) c.circle(r.at[0], r.at[1], 0.75 * r.size);
     // bus shelters (see BusStopModel): back wall, side panes, bench, sign pole; open towards the road
     for (const b of busStops) {
       const yaw = Math.atan2(b.side[0], b.side[1]);
       const ox = b.at[0] + b.side[0] * 1.2, oz = b.at[1] + b.side[1] * 1.2;
-      c.boxIn(ox, oz, yaw, 0, 0.7, 1.85, 0.06);
-      c.boxIn(ox, oz, yaw, -1.85, 0.2, 0.05, 0.5);
-      c.boxIn(ox, oz, yaw, 1.85, 0.2, 0.05, 0.5);
-      c.boxIn(ox, oz, yaw, 0, 0.45, 1.2, 0.2);
+      const y = g(ox, oz);
+      // walls up to the roof, the roof itself (you can get up there and walk under it), the bench
+      c.boxIn(ox, oz, yaw, 0, 0.7, 1.85, 0.06, y + 2.46);
+      c.boxIn(ox, oz, yaw, -1.85, 0.2, 0.05, 0.5, y + 2.46);
+      c.boxIn(ox, oz, yaw, 1.85, 0.2, 0.05, 0.5, y + 2.46);
+      c.boxIn(ox, oz, yaw, 0, 0.1, 1.95, 0.8, y + 2.46, y + 2.34);
+      c.boxIn(ox, oz, yaw, 0, 0.45, 1.2, 0.2, y + 0.52, y + 0.44);
       c.boxIn(ox, oz, yaw, -2.3, -0.6, 0.06, 0.06);
     }
     // Kerava-Pörssi: canopy posts, brokers' counter, price board, Torikauppias stall (see PorssiPavilion)
@@ -321,8 +348,17 @@ export function useWorldSetup(scene: SceneId) {
       }
     }
     return c;
-  }, [streetProps, trees, busStops, terrain, quarries]);
+  }, [streetProps, trees, busStops, terrain, quarries, yard]);
   propColRef.current = propCollider;
+
+  /** Everything with a height the player can stand on or run into (game/parkour/solids). */
+  const solids = useMemo((): SolidSource[] => {
+    const houses: SolidSource = {
+      topBelow: (x, z, y, tol) => houseColRef.current?.topBelow(x, z, y, tol) ?? -Infinity,
+      blocks: (x, z, r, lo, hi) => !!houseColRef.current?.blocks(x, z, r, lo, hi),
+    };
+    return collider ? [collider, propCollider, houses] : [propCollider, houses];
+  }, [collider, propCollider]);
 
   // one stable object, so memoised scene layers only re-render when the map really changes
   return useMemo(
@@ -345,6 +381,8 @@ export function useWorldSetup(scene: SceneId) {
       trees,
       streetProps,
       propCollider,
+      solids,
+      yard,
       plots,
       quarries,
       houseColRef,
@@ -361,7 +399,7 @@ export function useWorldSetup(scene: SceneId) {
       niceSpots,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, groundBelow, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
+    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, groundBelow, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, solids, yard, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
   );
 }
 

@@ -10,8 +10,13 @@
 
 /** Ground height under (x, z) for something currently at height y (y lets bridges and decks layer). */
 export type GroundFn = (x: number, z: number, y: number) => number;
-/** Is moving from (fx, fz) to (x, z) blocked by a wall, prop or no-go area? */
-export type BlockedFn = (x: number, z: number, fx: number, fz: number) => boolean;
+/**
+ * Is moving from (fx, fz) to (x, z) blocked by a wall, prop or no-go area?
+ * `y` is the feet height and `height` the body height there: solids lower
+ * than a step (ground) or entirely above the head don't block. Callers that
+ * leave them out get a plain 2D check.
+ */
+export type BlockedFn = (x: number, z: number, fx: number, fz: number, y?: number, height?: number) => boolean;
 
 export const MOTION = {
   /** Gravity (m/s²). */
@@ -174,7 +179,7 @@ export function stepMotion(s: MotionState, input: MotionInput, dt: number, groun
       for (const [dx, dz] of tries) {
         if (Math.abs(dx) < 1e-6 && Math.abs(dz) < 1e-6) continue;
         const nx = s.x + dx, nz = s.z + dz;
-        if (blocked?.(nx, nz, s.x, s.z)) continue;
+        if (blocked?.(nx, nz, s.x, s.z, s.y)) continue;
         if (s.grounded) {
           const rise = ground(nx, nz, s.y) - s.y;
           // a wall of ground: too high a step, or a slope steeper than a person can walk up
