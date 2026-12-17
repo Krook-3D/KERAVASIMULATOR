@@ -1,7 +1,7 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { DIST_MAX, DIST_MIN, MOVE_KEYS, PITCH_MAX, PITCH_MIN, type ControlState } from './controls';
+import { DIST_MAX, DIST_MIN, keyName, MOVE_KEYS, PITCH_MAX, PITCH_MIN, type ControlState } from './controls';
 
 interface CameraRigProps {
   followRef: MutableRefObject<THREE.Vector3>;
@@ -51,12 +51,16 @@ export function CameraRig({ followRef, controlRef, onLockChange }: CameraRigProp
     const changed = () => onLockChange?.(isLocked());
     const down = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      const k = e.key.toLowerCase();
-      if (!MOVE_KEYS.has(k)) return;
+      const k = keyName(e);
+      if (!k) return;
       controlRef.current.keys.add(k);
-      if (k.startsWith('arrow')) e.preventDefault();
+      // arrows scroll the page; Ctrl (crouch) + a movement key would be a browser shortcut (Ctrl+D, Ctrl+S…)
+      if (k.startsWith('arrow') || (e.ctrlKey && MOVE_KEYS.has(k))) e.preventDefault();
     };
-    const up = (e: KeyboardEvent) => controlRef.current.keys.delete(e.key.toLowerCase());
+    const up = (e: KeyboardEvent) => {
+      const k = keyName(e);
+      if (k) controlRef.current.keys.delete(k);
+    };
     const clear = () => controlRef.current.keys.clear();
     el.addEventListener('click', lock);
     el.addEventListener('wheel', wheel, { passive: true });

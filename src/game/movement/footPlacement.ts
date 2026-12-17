@@ -49,13 +49,14 @@ export interface FootPlan {
  *
  * The pelvis drops by the deepest offset so the lower foot can reach, and
  * each knee bends to lift the higher foot by the rest. Feet pitch with the
- * ground. On flat ground (offsets 0, slope 0) the animated pose comes back
- * unchanged.
+ * ground. On flat ground (offsets 0, slope 0, no crouch) the animated pose
+ * comes back unchanged.
  */
-export function footPlacement(legs: { thighX: number; shinX: number; footX: number }[], offsets: number[], slope: number, scale = 1, maxDrop = 0.3): FootPlan {
+export function footPlacement(legs: { thighX: number; shinX: number; footX: number }[], offsets: number[], slope: number, scale = 1, maxDrop = 0.3, crouch = 0): FootPlan {
   const l1 = LEG.thigh * scale, l2 = LEG.shin * scale;
   const lowest = Math.min(0, ...offsets);
-  const pelvisDrop = lowest < 0 ? Math.min(maxDrop, -lowest) : 0;
+  // `crouch` lowers the hips on top of that with the feet staying put (knees bend): crouching, a landing's give
+  const pelvisDrop = (lowest < 0 ? Math.min(maxDrop, -lowest) : 0) + Math.max(0, crouch);
   const pitch = Math.atan(slope);
   const out = legs.map((leg, i) => {
     const off = offsets[i] ?? 0;
