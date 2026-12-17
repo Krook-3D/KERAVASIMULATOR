@@ -31,7 +31,7 @@ export const MOVE_KEYS = new Set([...FORWARD, ...BACK, ...LEFT, ...RIGHT]);
 
 /** Held keys tracked by their physical code besides the movement keys: sprint, crouch, jump. */
 const HOLD_CODES: Record<string, string> = {
-  ShiftLeft: 'shift', ShiftRight: 'shift', ControlLeft: 'ctrl', ControlRight: 'ctrl', KeyC: 'c', Space: 'space',
+  ShiftLeft: 'shift', ShiftRight: 'shift', ControlLeft: 'ctrl', ControlRight: 'ctrl', KeyC: 'c', Space: 'space', KeyF: 'f',
 };
 
 /** The name a key is kept under in ControlState.keys, or null for keys that aren't tracked. */
@@ -42,9 +42,9 @@ export function keyName(e: Pick<KeyboardEvent, 'code' | 'key'>): string | null {
   return MOVE_KEYS.has(k) ? k : null;
 }
 
-/** Movement modifiers held right now. */
+/** Movement modifiers held right now (F: freestyle, flashier moves). */
 export function heldMods(c: Pick<ControlState, 'keys'>) {
-  return { sprint: c.keys.has('shift'), crouch: c.keys.has('c') || c.keys.has('ctrl'), jump: c.keys.has('space') };
+  return { sprint: c.keys.has('shift'), crouch: c.keys.has('c') || c.keys.has('ctrl'), jump: c.keys.has('space'), freestyle: c.keys.has('f') };
 }
 
 const held = (keys: Set<string>, names: string[]) => names.some((k) => keys.has(k));

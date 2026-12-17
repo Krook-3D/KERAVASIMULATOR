@@ -44,7 +44,10 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 | Klikkaus pelialueelle | Lukitsee hiiren, ja hiiri kääntää kameraa |
 | Nuolet tai WASD | Liikkuminen kameran suuntaan (hölkkä) |
 | Shift pohjassa | Juoksu täysillä |
-| C (tai Ctrl) | Kyykky. Ctrl+W sulkee selaimen välilehden, joten C on varmempi |
+| C (tai Ctrl) | Kyykky, juoksusta liuku. Ctrl+W sulkee selaimen välilehden, joten C on varmempi |
+| Välilyönti esteen edessä | Holvaus, päälle nousu, kiipeäminen tai seinän ylös juokseminen esteen korkeuden mukaan |
+| Roikkuessa | Space tai W ylös, A/D sivuttain, C irti, S + Space ponnistus taakse |
+| F pohjassa | Tyylikkäämpi liike (kong-holvi) |
 | Q | Kieriminen. Juuri ennen alastuloa painettuna kova pudotus ei pysäytä |
 | R | Palaa viimeiseen turvalliseen kohtaan |
 | E | Käytä lähintä kohdetta (ovi, hylly, laite, NPC) |
@@ -59,7 +62,7 @@ Lisätiedot: [server/README.md](server/README.md) ja [docs/MULTIPLAYER.md](docs/
 
 - **Kerava 3D:nä:** maasto ja mäet, asema ja lähijuna, radan ylitykset, kadut suojateineen ja jalkakäytävineen, metsät, katulamput, minikartta ja vuorokausirytmi (36 minuutin päivä, ilta, yö ja tähdet).
 - **Kolmetoista taitoa:** Voima, Kestävyys, Juoksu, Ruoanlaitto, Kalastus, Hustlaus, Art, Kamppailu, Rakentaminen, Puunhakkuu, Louhinta, Käsityö ja Kyttien pakoilu, tasot 1–99.
-- **Liikkuminen jalan:** liikeohjain, jossa vauhti kiihtyy ja hiipuu, käännökset levenevät vauhdissa ja kova peruutus luistaa. Hölkkä, juoksu (Shift), kyykky (C), vaihtelevan korkuinen hyppy, ilmaohjaus, kovat ja pehmeät alastulot sekä kieriminen (Q).
+- **Liikkuminen jalan:** liikeohjain, jossa vauhti kiihtyy ja hiipuu, käännökset levenevät vauhdissa ja kova peruutus luistaa. Hölkkä, juoksu (Shift), kyykky (C), vaihtelevan korkuinen hyppy, ilmaohjaus, kovat ja pehmeät alastulot sekä kieriminen (Q). Parkour: holvaus, kong-holvi, päälle nousu, kiipeäminen, reunasta roikkuminen ja sivuttain siirtyminen, seinän ylös juokseminen, seinäjuoksu, seinästä ponnistus ja liuku. Autojen, bussikatosten ja matalien tasakattojen päälle pääsee, ja asemalta pohjoiseen on parkour-piha.
 - **Hahmo:** hahmonluonti, parturi, vartalo joka muuttuu treenin mukaan, karma-aura ja kolmannen persoonan kamera.
 - **Sisätilat:** oma koti, Prisma, Alepa, Motonet, K-Rauta, kuntosali, uimahalli, Ahjo Training Center, parturi, poliisiasema, putka, asema ja tunneli.
 - **Aktiviteetit:** painot, uinti, säkki, Ahjon paini- ja thaiboxing-sparrit (nuolinäppäin oikeaan aikaan tai vastustaja niputtaa sinut ja XP jää pienemmäksi), kahdeksan reseptin kokkaus, vapaalla kädellä maalattavat graffitit ja rakentaminen.

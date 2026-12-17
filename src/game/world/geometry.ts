@@ -212,7 +212,7 @@ function gableRoof(points: WorldXZ[], wallTop: number): THREE.BufferGeometry | n
   return geo;
 }
 
-function isSmallHouse(b: Building): boolean {
+export function isSmallHouse(b: Building): boolean {
   return b.height <= 7.5 && b.footprint.length <= 6 && (LOW_KINDS.has(b.kind ?? '') || b.height <= 6);
 }
 

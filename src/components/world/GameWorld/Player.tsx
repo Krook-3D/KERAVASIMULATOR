@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { WorldXZ } from '../../../game/world/projection';
 import type { Appearance } from '../../../game/player/appearance';
+import type { SolidSource } from '../../../game/parkour/solids';
 import { PlayerCharacter, type ScriptedPose } from '../PlayerCharacter';
 import { KarmaAura } from '../KarmaAura';
 import { ClickMarker } from '../ClickMarker';
@@ -31,6 +32,8 @@ export function Player(props: {
   groundHeight: (p: WorldXZ) => number;
   groundBelow?: (x: number, z: number, y: number) => number;
   extraBlocked: (p: WorldXZ, from?: WorldXZ, layered?: boolean) => boolean;
+  /** Solids with heights (outdoors): ground to stand on and walls to run into. */
+  solids?: readonly SolidSource[];
   visible: boolean;
   auraVisible: boolean;
   karma: number;
@@ -58,6 +61,7 @@ export function Player(props: {
         groundHeight={props.groundHeight}
         groundBelow={props.groundBelow}
         extraBlocked={props.extraBlocked}
+        solids={props.solids}
         visible={props.visible}
         scriptRef={props.scriptRef}
         onArrive={props.onArrive}

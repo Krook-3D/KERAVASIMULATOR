@@ -58,7 +58,7 @@ export function GamePage({ player, onMenu }: { player: Player; onMenu?: () => vo
           <PanelContent id={panel} player={player} />
         </Panel>
       ) : (
-        <div className="hint">Klikkaa: lukitse hiiri · WASD liikkuu · Shift juoksee · Space hyppää (pidä = korkeampi) · C kyykkää · Q kieri · R palaa · E käyttää · Esc vapauttaa</div>
+        <div className="hint">Klikkaa: lukitse hiiri · WASD liikkuu · Shift juoksee · Space hyppää / holvaa / kiipeää · C kyykkää, juoksusta liukuu · Q kieri · F tyyli · R palaa · E käyttää · Esc vapauttaa</div>
       )}
       {player.introDone && <BottomNav active={panel} onSelect={setPanel} />}
     </div>

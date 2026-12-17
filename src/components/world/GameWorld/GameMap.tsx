@@ -10,6 +10,7 @@ import { Train } from '../Train';
 import { Clouds } from '../StreetProps';
 import { Birds } from '../Birds';
 import { GroundDetail } from '../GroundDetail';
+import { ParkourYard } from '../ParkourYard';
 import { BusStopModel, BusVehicle, type BusRun } from '../Bus';
 import { BlockExterior, PrismaExterior, PrisonExterior, SavioStationModel } from '../Landmarks';
 import { Hotspot } from '../interiors/kit';
@@ -47,6 +48,7 @@ export const GameMap = memo(function GameMap({ w, clouds, xray, highQuality, cut
       {w.busStops.map((b) => (
         <BusStopModel key={b.id} stop={b} ground={ground(b.at)} />
       ))}
+      <ParkourYard blocks={w.yard} groundAt={(x, z) => terrain.groundAt(x, z)} />
       {!cutscene && w.busStops.map((b) => <Hotspot key={b.id} at={b.at} y={ground(b.at)} label={`🚌 ${b.name}`} onClick={() => onGroundClick(b.at)} />)}
       {placed && <SavioStationModel centre={placed.savio.centre} dir={placed.savio.dir} side={placed.savio.side} ground={ground(placed.savio.wait)} />}
       {placed && TOWN_SIGNS.map((b) => (

@@ -101,7 +101,11 @@ export function MainMenu({ onPlay }: { onPlay: () => void }) {
                   <li><b>Nuolinäppäimet / WASD</b>: liiku (hölkkä)</li>
                   <li><b>Shift</b> pohjassa: juokse täysillä (vauhti kiihtyy vähitellen, käännökset levenevät)</li>
                   <li><b>Välilyönti</b>: hyppää; pidä pohjassa korkeampaan hyppyyn. Juoksuvauhdista hyppy kantaa pidemmälle</li>
-                  <li><b>C</b> (tai Ctrl): kyykky, hidas hiipiminen. Ctrl+W sulkee selaimen välilehden, joten C on varmempi</li>
+                  <li><b>Välilyönti esteen edessä</b>: holvaa matalan esteen yli, nouse sen päälle tai kiipeä seinälle. Täydestä vauhdista juokset korkeankin seinän ylös reunalle</li>
+                  <li><b>Ilmassa</b>: kädet tarttuvat reunaan itsestään. Roikkuessa Space tai W nousee ylös, A/D siirtyy sivuttain, C päästää irti ja S + Space ponnistaa taaksepäin</li>
+                  <li><b>Seinät</b>: hyppää juostessa seinän viereen niin juokset seinää pitkin. Space ilmassa seinää vasten ponnistaa siitä</li>
+                  <li><b>C</b> (tai Ctrl): kyykky, hidas hiipiminen; juoksusta painettuna liuku matalan esteen ali. Ctrl+W sulkee selaimen välilehden, joten C on varmempi</li>
+                  <li><b>F</b> pohjassa: tyylikkäämpi versio liikkeestä (kong-holvi)</li>
                   <li><b>Q</b>: kieriminen. Paina juuri ennen alastuloa, niin kova pudotus ei pysäytä</li>
                   <li><b>R</b>: palaa viimeiseen turvalliseen kohtaan</li>
                   <li><b>Hiiri</b>: käännä kameraa hahmon takana</li>

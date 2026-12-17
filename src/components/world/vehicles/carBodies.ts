@@ -66,6 +66,23 @@ const SPECS: Record<CarBody, BodySpec> = {
   },
 };
 
+/**
+ * The car as a few solid blocks you can stand on: one per stretch of the
+ * silhouette (bonnet, windscreen, roof, boot), each as high as its highest
+ * point. Local z along the car (front +), heights above the ground.
+ */
+export function carSolidSections(body: CarBody): { halfWidth: number; sections: [number, number, number][] } {
+  const sp = SPECS[body];
+  const pts = sp.top;
+  const sections: [number, number, number][] = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [z0, y0] = pts[i]!, [z1, y1] = pts[i + 1]!;
+    if (z1 - z0 < 0.05) continue;
+    sections.push([z0, z1, Math.max(y0, y1)]);
+  }
+  return { halfWidth: sp.width / 2, sections };
+}
+
 /** A closed outline with its corners rounded (radius r, clamped to half of each edge). */
 function roundedShape(pts: P[], r: number): THREE.Shape {
   const s = new THREE.Shape();

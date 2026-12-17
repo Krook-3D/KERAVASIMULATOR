@@ -1,4 +1,7 @@
 import { createMotion, MOTION, sampleGround, slopeSpeedFactor, stepMotion, type BlockedFn, type GroundFn, type MotionState } from './groundMotion';
+import { airMantle, chooseGroundMove, climbUpFrom, findLedge, ledgeAt, PK, reachFor, traversalAt, wallJumpVelocity, wallRunContact, type Ledge, type Traversal, type TraversalKind, type WallContact } from '../parkour/moves';
+import { senseAhead, roomAt, wallNormal } from '../parkour/sense';
+import { BODY } from '../parkour/solids';
 
 /**
  * The player's movement controller: a small state machine over
@@ -11,7 +14,7 @@ import { createMotion, MOTION, sampleGround, slopeSpeedFactor, stepMotion, type 
  * of the next phase to hook into (a vault starts from 'sprint', a wall run
  * from 'jump', and so on).
  */
-export type MoveState = 'idle' | 'walk' | 'jog' | 'sprint' | 'crouch' | 'skid' | 'jump' | 'fall' | 'land' | 'roll';
+export type MoveState = 'idle' | 'walk' | 'jog' | 'sprint' | 'crouch' | 'skid' | 'jump' | 'fall' | 'land' | 'roll' | 'slide' | 'vault' | 'mantle' | 'climb' | 'hang' | 'wallrun';
 
 export const PARKOUR = {
   /** Target speeds on flat ground (m/s). */
@@ -75,7 +78,12 @@ export interface MoveInput {
   rollPressed: boolean;
   /** Walking to a point (E on a spot): arrive there without overshooting. */
   arriveDist?: number;
+  /** Freestyle modifier (F): flashier variants of moves (a kong vault instead of a speed vault). */
+  freestyle?: boolean;
 }
+
+/** A parkour move that started this step (for sounds, animation and scoring). */
+export type MoveAction = TraversalKind | 'grab' | 'wallrun' | 'walljump' | 'slide' | 'drop';
 
 export interface MoveEvents {
   jumped: boolean;
@@ -86,6 +94,7 @@ export interface MoveEvents {
   /** Something stopped the move (a wall). */
   blocked: boolean;
   moved: number;
+  action: MoveAction | null;
 }
 
 export interface Mover {
@@ -113,6 +122,18 @@ export interface Mover {
   rollCool: number;
   /** Took off from a sprint (for animation and the sprint-jump bonus). */
   sprintTakeoff: boolean;
+  /** A traversal in progress (vault, climb…), the ledge hung from, the wall run along. */
+  trav: Traversal | null;
+  ledge: Ledge | null;
+  wall: (WallContact & { t: number }) | null;
+  /** Wall jumps and wall runs since the last landing, and the pause before the next wall move / grab (s). */
+  wallJumps: number;
+  wallRuns: number;
+  wallCool: number;
+  grabCool: number;
+  /** Crouch key held last step (a slide starts on the press), and time sliding (s). */
+  prevCrouch: boolean;
+  slideT: number;
 }
 
 export function createMover(x: number, y: number, z: number, yaw = 0): Mover {
@@ -120,6 +141,7 @@ export function createMover(x: number, y: number, z: number, yaw = 0): Mover {
     motion: createMotion(x, y, z), vx: 0, vz: 0, yaw, state: 'idle', stateTime: 0,
     sinceGround: 0, sinceJumpPress: 99, sinceRollPress: 99, jumpHolding: false,
     recover: 0, recoverSpeed: 1, rollDir: [0, 1], rollSpeed: 0, rollCool: 0, sprintTakeoff: false,
+    trav: null, ledge: null, wall: null, wallJumps: 0, wallRuns: 0, wallCool: 0, grabCool: 0, prevCrouch: false, slideT: 0,
   };
 }
 
@@ -154,7 +176,7 @@ function turnTowards(vx: number, vz: number, dx: number, dz: number, max: number
  * frames are split inside so the result doesn't depend on the frame rate.
  */
 export function stepMover(m: Mover, input: MoveInput, dtIn: number, ground: GroundFn, blocked?: BlockedFn): MoveEvents {
-  const ev: MoveEvents = { jumped: false, landed: null, landing: null, rolled: false, blocked: false, moved: 0 };
+  const ev: MoveEvents = { jumped: false, landed: null, landing: null, rolled: false, blocked: false, moved: 0, action: null };
   if (dtIn <= 0) return ev;
   if (input.jumpPressed) m.sinceJumpPress = 0;
   if (input.rollPressed) m.sinceRollPress = 0;
@@ -167,15 +189,148 @@ export function stepMover(m: Mover, input: MoveInput, dtIn: number, ground: Grou
   return ev;
 }
 
-function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: MoveEvents, blocked?: BlockedFn) {
+const TRAV_STATE: Record<TraversalKind, MoveState> = { vault: 'vault', kong: 'vault', mantle: 'mantle', climb: 'climb', wallClimb: 'climb', climbUp: 'climb' };
+
+const noWalls: BlockedFn = () => false;
+
+/** Body height for the state: low in a slide, lower crouching. */
+function bodyHeight(m: Mover, input: MoveInput) {
+  if (m.state === 'slide') return BODY.slide;
+  if (m.state === 'crouch' || (input.crouch && m.motion.grounded)) return BODY.crouch;
+  return BODY.stand;
+}
+
+/** Facing or running direction (unit), or the keys' direction if any are held. */
+function headingOf(m: Mover, input: MoveInput): [number, number] {
+  if (input.dirX !== 0 || input.dirZ !== 0) return [input.dirX, input.dirZ];
+  const sp = speedOf(m);
+  if (sp > 0.5) return [m.vx / sp, m.vz / sp];
+  return [Math.sin(m.yaw), Math.cos(m.yaw)];
+}
+
+function startTraversal(m: Mover, tr: Traversal, ev: MoveEvents) {
+  m.trav = tr;
+  m.sinceJumpPress = 99;
+  m.jumpHolding = false;
+  m.motion.grounded = false;
+  m.motion.vy = 0;
+  m.yaw = Math.atan2(tr.dir[0], tr.dir[1]);
+  setState(m, TRAV_STATE[tr.kind]);
+  ev.action = tr.kind;
+}
+
+function stepTraversal(m: Mover, dt: number, ev: MoveEvents) {
+  const tr = m.trav!;
   const mo = m.motion;
+  tr.t += dt;
+  const k = Math.min(1, tr.t / tr.dur);
+  const [x, y, z] = traversalAt(tr, k);
+  ev.moved += Math.hypot(x - mo.x, z - mo.z);
+  // velocity of the path, for the animation and for what comes after
+  const inv = 1 / Math.max(dt, 1e-6);
+  m.vx = (x - mo.x) * inv;
+  m.vz = (z - mo.z) * inv;
+  mo.vy = (y - mo.y) * inv;
+  mo.x = x;
+  mo.y = y;
+  mo.z = z;
+  if (k < 1) return;
+  m.trav = null;
+  mo.vy = 0;
+  if (tr.thenHang) {
+    m.ledge = tr.thenHang;
+    m.vx = m.vz = 0;
+    mo.grounded = false;
+    setState(m, 'hang');
+    return;
+  }
+  mo.grounded = true;
+  mo.airTime = 0;
+  m.vx = tr.dir[0] * tr.exitSpeed;
+  m.vz = tr.dir[1] * tr.exitSpeed;
+  m.wallJumps = m.wallRuns = 0;
+  setState(m, tr.exitSpeed > PARKOUR.jog + 0.4 ? 'sprint' : tr.exitSpeed > 0.25 ? 'jog' : 'idle');
+}
+
+function stepHang(m: Mover, input: MoveInput, dt: number, ground: GroundFn, blocked: BlockedFn, ev: MoveEvents) {
+  const l = m.ledge!;
+  const mo = m.motion;
+  m.vx = m.vz = 0;
+  mo.vy = 0;
+  mo.grounded = false;
+  m.yaw = Math.atan2(l.dx, l.dz);
+  const fwd = input.dirX * l.dx + input.dirZ * l.dz;
+  const crouchPress = input.crouch && !m.prevCrouch;
+  if (m.sinceJumpPress < PARKOUR.buffer && fwd < -0.5) {
+    // kick off backwards, away from the wall
+    m.ledge = null;
+    m.vx = -l.dx * PK.wallJumpPush;
+    m.vz = -l.dz * PK.wallJumpPush;
+    mo.vy = PK.wallJumpUp;
+    m.sinceJumpPress = 99;
+    m.jumpHolding = true;
+    m.grabCool = 0.35;
+    m.yaw = Math.atan2(-l.dx, -l.dz);
+    setState(m, 'jump');
+    ev.jumped = true;
+    ev.action = 'walljump';
+    return;
+  }
+  if (m.sinceJumpPress < PARKOUR.buffer || (fwd > 0.7 && m.stateTime > 0.25)) {
+    m.ledge = null;
+    startTraversal(m, climbUpFrom(l), ev);
+    return;
+  }
+  if (crouchPress) {
+    // let go
+    m.ledge = null;
+    m.grabCool = 0.45;
+    setState(m, 'fall');
+    ev.action = 'drop';
+    return;
+  }
+  // shimmy along the ledge
+  const rx = l.dz, rz = -l.dx;
+  const side = input.dirX * rx + input.dirZ * rz;
+  if (Math.abs(side) > 0.3) {
+    const step = Math.sign(side) * PK.shimmy * dt;
+    const next = ledgeAt(ground, blocked, l, l.x + rx * step, l.z + rz * step);
+    if (next) {
+      ev.moved += Math.abs(step);
+      m.ledge = next;
+      mo.x = next.x;
+      mo.z = next.z;
+      mo.y = next.top - PK.hang;
+    }
+  }
+}
+
+function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: MoveEvents, blockedIn?: BlockedFn) {
+  const mo = m.motion;
+  const walls = blockedIn ?? noWalls;
   m.stateTime += dt;
   m.sinceJumpPress += dt;
   m.sinceRollPress += dt;
   if (m.rollCool > 0) m.rollCool -= dt;
   if (m.recover > 0) m.recover -= dt;
+  if (m.wallCool > 0) m.wallCool -= dt;
+  if (m.grabCool > 0) m.grabCool -= dt;
+  const crouchPress = input.crouch && !m.prevCrouch;
+  const done = () => {
+    m.prevCrouch = input.crouch;
+  };
+  if (m.trav) {
+    stepTraversal(m, dt, ev);
+    return done();
+  }
+  if (m.state === 'hang' && m.ledge) {
+    stepHang(m, input, dt, ground, walls, ev);
+    return done();
+  }
   const wants = input.dirX !== 0 || input.dirZ !== 0;
   let jump = 0;
+  const h = bodyHeight(m, input);
+  const blocked: BlockedFn = (x, z, fx, fz, y, hh) => walls(x, z, fx, fz, y, hh ?? h);
 
   if (m.state === 'roll') {
     // a roll carries you along its direction whatever the keys say, steering only a little
@@ -197,20 +352,89 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
       startRoll(m, wants ? [input.dirX, input.dirZ] : sp > 0.5 ? [m.vx / sp, m.vz / sp] : [Math.sin(m.yaw), Math.cos(m.yaw)], sp);
       m.sinceRollPress = 99;
       ev.rolled = true;
-    } else if (m.sinceJumpPress < PARKOUR.buffer && m.recover <= 0 && !input.crouch) {
-      m.sprintTakeoff = m.state === 'sprint';
+    } else if (m.sinceJumpPress < PARKOUR.buffer && m.recover <= 0 && (!input.crouch || m.state === 'slide')) {
+      // Space is contextual: over, onto or up an obstacle ahead, otherwise a jump
+      const dir = headingOf(m, input);
+      const tr = m.state === 'slide' ? null : chooseGroundMove(senseAhead(ground, walls, mo.x, mo.y, mo.z, dir[0], dir[1], reachFor(sp)), mo.x, mo.y, mo.z, dir, sp, !!input.freestyle);
+      if (tr) {
+        startTraversal(m, tr, ev);
+        return done();
+      }
+      m.sprintTakeoff = m.state === 'sprint' || (m.state === 'slide' && sp > PARKOUR.jog);
       jump = PARKOUR.jump + (m.sprintTakeoff ? PARKOUR.sprintJumpBonus : 0);
       m.sinceJumpPress = 99;
+    } else if (crouchPress && sp >= PK.slideSpeed && m.recover <= 0 && m.state !== 'slide') {
+      setState(m, 'slide');
+      m.slideT = 0;
+      ev.action = 'slide';
+      slideVelocity(m, input, dt, ground);
+    } else if (m.state === 'slide') {
+      slideVelocity(m, input, dt, ground);
     } else {
       groundVelocity(m, input, dt, ground);
     }
   } else {
+    const sp = speedOf(m);
     // coyote time: just ran off an edge, a jump still counts
     if (m.sinceJumpPress < PARKOUR.buffer && m.sinceGround < PARKOUR.coyote && m.state === 'fall' && mo.vy <= 0) {
       jump = PARKOUR.jump;
       m.sinceJumpPress = 99;
     }
-    airVelocity(m, input, dt);
+    if (m.state === 'wallrun' && m.wall) {
+      if (wallRunStep(m, input, dt, walls, ev)) return done();
+    } else if (jump === 0) {
+      // hands catch a ledge in reach
+      if (m.grabCool <= 0 && mo.vy < 2.5 && (wants || sp > 1)) {
+        const dir = headingOf(m, input);
+        const ledge = findLedge(ground, walls, mo.x, mo.y, mo.z, dir);
+        const catchTop = ledge ? null : airMantle(ground, walls, mo.x, mo.y, mo.z, dir);
+        if (catchTop) {
+          startTraversal(m, catchTop, ev);
+          return done();
+        }
+        if (ledge) {
+          m.ledge = ledge;
+          mo.x = ledge.x;
+          mo.z = ledge.z;
+          mo.y = ledge.top - PK.hang;
+          m.vx = m.vz = 0;
+          mo.vy = 0;
+          m.jumpHolding = false;
+          m.yaw = Math.atan2(ledge.dx, ledge.dz);
+          setState(m, 'hang');
+          ev.action = 'grab';
+          return done();
+        }
+      }
+      // Space against a wall: kick off it
+      if (m.sinceJumpPress < PARKOUR.buffer && m.wallJumps < PK.wallJumps && m.wallCool <= 0) {
+        const n = wallNormal(walls, mo.x, mo.y, mo.z, 0.45);
+        if (n) {
+          [m.vx, m.vz] = wallJumpVelocity(m.vx, m.vz, n[0], n[1]);
+          mo.vy = PK.wallJumpUp;
+          m.wallJumps++;
+          m.wallCool = 0.2;
+          m.sinceJumpPress = 99;
+          m.jumpHolding = true;
+          ev.jumped = true;
+          ev.action = 'walljump';
+          setState(m, 'jump');
+        }
+      }
+      // sprinting along a wall in the air: run on it
+      if (input.sprint && m.wallCool <= 0 && m.wallRuns < 2 && mo.airTime > 0.05 && (m.state === 'jump' || m.state === 'fall')) {
+        const c = wallRunContact(walls, mo.x, mo.y, mo.z, m.vx, m.vz);
+        if (c) {
+          m.wall = { ...c, t: 0 };
+          m.wallRuns++;
+          mo.vy = Math.max(mo.vy, PK.wallRunLift);
+          m.jumpHolding = false;
+          setState(m, 'wallrun');
+          ev.action = 'wallrun';
+        }
+      }
+      if (m.state !== 'wallrun') airVelocity(m, input, dt);
+    }
     // variable jump height: letting go while rising cuts the rise
     if (m.jumpHolding && !input.jumpHeld) {
       if (mo.vy > 0) mo.vy *= PARKOUR.jumpCut;
@@ -230,7 +454,7 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
   }
 
   const wasGrounded = mo.grounded;
-  const gravity = mo.vy > 0 ? PARKOUR.gravityUp : PARKOUR.gravityDown;
+  const gravity = m.state === 'wallrun' ? PK.wallRunGravity : mo.vy > 0 ? PARKOUR.gravityUp : PARKOUR.gravityDown;
   const want = Math.hypot(m.vx, m.vz) * dt;
   const r = stepMotion(mo, { dirX: 0, dirZ: 0, speed: 0, vel: [m.vx, m.vz], jump, gravity, maxDist: input.arriveDist !== undefined ? Math.max(0, input.arriveDist - ev.moved) : undefined }, dt, ground, blocked);
   ev.moved += r.moved;
@@ -260,6 +484,8 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
   if (r.landed !== null) {
     ev.landed = r.landed;
     m.jumpHolding = false;
+    m.wallJumps = m.wallRuns = 0;
+    m.wall = null;
     const sp = speedOf(m);
     if (m.sinceRollPress < PARKOUR.rollWindow && m.rollCool <= 0) {
       // a roll takes the landing: no stumble, the speed carries on
@@ -286,16 +512,77 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
   // which way the body faces: where it is going (on the ground), or the run-up direction in the air
   const sp = speedOf(m);
   if (m.state === 'roll') m.yaw = Math.atan2(m.rollDir[0], m.rollDir[1]);
+  else if (m.state === 'wallrun' && sp > 0.3) m.yaw = Math.atan2(m.vx, m.vz);
   else if (sp > 0.3 && mo.grounded) m.yaw = Math.atan2(m.vx, m.vz);
   else if (!mo.grounded && wants && sp < 1) m.yaw = turnYaw(m.yaw, Math.atan2(input.dirX, input.dirZ), 6 * dt);
   else if (mo.grounded && wants && sp <= 0.3) m.yaw = turnYaw(m.yaw, Math.atan2(input.dirX, input.dirZ), 14 * dt);
 
   // ground states follow the speed and the keys
   if (mo.grounded && m.state !== 'roll' && m.state !== 'jump') {
-    const landing = m.state === 'land' && m.stateTime < Math.max(0.12, m.recover);
-    if (!landing && m.state !== 'skid') setState(m, groundState(m, input));
-    if (m.state === 'skid' && sp < 1.2) setState(m, groundState(m, input));
+    if (m.state === 'slide') {
+      m.slideT += dt;
+      if (m.slideT > PK.slideTime || sp < PK.slideEnd || !input.crouch) setState(m, standOrCrouch(m, input, walls));
+    } else {
+      const landing = m.state === 'land' && m.stateTime < Math.max(0.12, m.recover);
+      if (!landing && m.state !== 'skid') setState(m, standOrCrouch(m, input, walls));
+      if (m.state === 'skid' && sp < 1.2) setState(m, standOrCrouch(m, input, walls));
+    }
   }
+  done();
+}
+
+/** The ground state, but staying crouched under something too low to stand up in. */
+function standOrCrouch(m: Mover, input: MoveInput, walls: BlockedFn): MoveState {
+  const s = groundState(m, input);
+  if (s !== 'crouch' && !roomAt(walls, m.motion.x, m.motion.z, m.motion.y)) return 'crouch';
+  return s;
+}
+
+/** On a wall: run along it. Returns true when the step is fully handled (jumped off). */
+function wallRunStep(m: Mover, input: MoveInput, dt: number, walls: BlockedFn, ev: MoveEvents): boolean {
+  const w = m.wall!;
+  const mo = m.motion;
+  w.t += dt;
+  const along = Math.max(PK.wallRunSpeed, m.vx * w.tx + m.vz * w.tz);
+  if (m.sinceJumpPress < PARKOUR.buffer) {
+    // jump off, away from the wall and on along it
+    m.vx = w.tx * along * 0.85 + w.nx * PK.wallJumpPush;
+    m.vz = w.tz * along * 0.85 + w.nz * PK.wallJumpPush;
+    mo.vy = PK.wallJumpUp;
+    m.wall = null;
+    m.wallCool = 0.3;
+    m.sinceJumpPress = 99;
+    m.jumpHolding = true;
+    ev.jumped = true;
+    ev.action = 'walljump';
+    setState(m, 'jump');
+    return false;
+  }
+  const c = w.t < PK.wallRunTime && input.sprint ? wallRunContact(walls, mo.x, mo.y, mo.z, w.tx * along, w.tz * along) : null;
+  if (!c) {
+    // ran out of wall (or time): fall on, carrying the speed
+    m.wall = null;
+    m.wallCool = 0.35;
+    setState(m, 'fall');
+    return false;
+  }
+  m.wall = { ...c, t: w.t };
+  m.vx = c.tx * along;
+  m.vz = c.tz * along;
+  return false;
+}
+
+function slideVelocity(m: Mover, input: MoveInput, dt: number, ground: GroundFn) {
+  const sp = speedOf(m);
+  if (sp < 1e-6) return;
+  let dx = m.vx / sp, dz = m.vz / sp;
+  // a little steering, and the slope: downhill keeps a slide going
+  if (input.dirX !== 0 || input.dirZ !== 0) [dx, dz] = norm(turnTowards(dx, dz, input.dirX, input.dirZ, 1.2 * dt));
+  const g = sampleGround(ground, m.motion.x, m.motion.z, m.motion.y);
+  const downhill = -g.grade * (g.uphill[0] * dx + g.uphill[1] * dz);
+  const ns = Math.max(0, sp + (9.81 * downhill * 0.6 - PK.slideFriction) * dt);
+  m.vx = dx * ns;
+  m.vz = dz * ns;
 }
 
 function norm([x, z]: [number, number]): [number, number] {
@@ -417,6 +704,9 @@ export function placeMover(m: Mover, x: number, y: number, z: number) {
   m.vx = m.vz = 0;
   m.recover = 0;
   m.jumpHolding = false;
+  m.trav = null;
+  m.ledge = null;
+  m.wall = null;
   setState(m, 'idle');
 }
 

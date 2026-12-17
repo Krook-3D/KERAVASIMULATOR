@@ -666,6 +666,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           groundHeight={w.groundHeight}
           groundBelow={w.groundBelow}
           extraBlocked={w.extraBlocked}
+          solids={inWorld ? w.solids : undefined}
           visible={playerVisible}
           auraVisible={playerVisible && !cutscene}
           karma={player?.karma ?? 0}
