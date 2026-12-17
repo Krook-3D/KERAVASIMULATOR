@@ -64,6 +64,9 @@ import { useNpcTalk } from './systems/useNpcTalk';
 import { useBarber } from './systems/useBarber';
 import { useInteraction } from './systems/useInteraction';
 import { usePackageDrops } from './systems/usePackageDrops';
+import { useParkourChallenges } from './systems/useParkourChallenges';
+import { ChallengeHud } from './hud/ChallengeHud';
+import { ChallengeMarkers } from '../ChallengeMarkers';
 import { PackageDropModel } from '../PackageDropModel';
 import { Minimap, type MinimapMarker } from './hud/Minimap';
 import { createControls } from '../controls';
@@ -356,6 +359,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
 
   // ------------------------------------------------------------ keyboard + mouse-look controls
   const controlRef = useRef(createControls());
+  const parkour = useParkourChallenges({ w, inWorld: scene === 'world' && !cutscene, positionRef, controlRef, blocked: inputLocked });
   const [pointerLocked, setPointerLocked] = useState(false);
   const [nearSpot, setNearSpot] = useState(false);
   const useNearestRef = useRef(interaction.useNearest);
@@ -521,6 +525,10 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
   markersRef.current = () => {
     const out: MinimapMarker[] = [{ x: MARKET.at.x, z: MARKET.at.z, kind: 'porssi' }];
     if (drops.drop) out.push({ x: drops.drop.x, z: drops.drop.z, kind: 'drop' });
+    const pr = parkour.active;
+    const gate = pr?.course.gates[pr.next];
+    if (gate) out.push({ x: gate.x, z: gate.z, kind: 'gate' });
+    else if (!pr) for (const c of parkour.courses) out.push({ x: c.start.x, z: c.start.z, kind: 'course' });
     const p = positionRef.current;
     for (const c of traffic.carsRef.current)
       if (c.police && (traffic.police.current.pursuers.has(c.id) || Math.hypot(c.x - p.x, c.z - p.z) < 250)) out.push({ x: c.x, z: c.z, kind: 'police' });
@@ -597,6 +605,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
               />
             )}
             {drops.drop && <PackageDropModel drop={drops.drop} clockRef={clockRef} onClick={() => onGroundClick([drops.drop!.x, drops.drop!.z])} />}
+            {w.terrain && <ChallengeMarkers courses={parkour.courses} run={parkour.active} next={parkour.hud.run?.gate ?? 0} groundAt={(x, z) => w.terrain!.groundAt(x, z)} />}
             <WorldObjects w={w} pieces={graffiti.pieces} stashTaken={stash.stashTaken} lootTaken={interaction.lootTaken} owned={building.owned} cutscene={cutscene} playerRef={positionRef} onGroundClick={onGroundClick} />
             <QuestLayer
               w={w}
@@ -674,10 +683,12 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           held={gathering.session ? { handL: ITEMS[gathering.session.tool.item]?.hands === 2 ? gathering.session.tool.item : player?.equipment.handL, handR: gathering.session.tool.item } : { handL: player?.equipment.handL, handR: player?.equipment.handR }}
           onArrive={interaction.onArrive}
           controlRef={controlRef}
-          canSteer={!inputLocked}
+          canSteer={!inputLocked && !parkour.hold}
           onSteerStart={onSteerStart}
           onSteerEnd={onSteerEnd}
           onLockChange={setPointerLocked}
+          onMoveEvents={inWorld ? parkour.onMove : undefined}
+          resetPoint={parkour.resetPoint}
           activity={fishing.session ? { face: fishing.session.spot.water, pose: 'fish' } : gathering.session ? { face: gathering.session.at, pose: gathering.session.src.skill === 'mining' ? 'mine' : 'chop', period: gathering.session.tool.swing } : null}
         />
       </Canvas>
@@ -709,6 +720,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
       )}
       {!cutscene && nearSpot && !inputLocked && <div className="use-prompt"><kbd>E</kbd> Käytä</div>}
 
+      {inWorld && !cutscene && <ChallengeHud s={parkour.hud} />}
       {training.fightActive?.total ? <BoutHud f={training.fightActive} /> : null}
       {gathering.session && <GatherHud session={gathering.session} level={gathering.level} onStop={gathering.stop} />}
       {fishing.session && <FishingHud session={fishing.session} level={fishing.level} onStop={fishing.stop} onStrike={fishing.strike} />}

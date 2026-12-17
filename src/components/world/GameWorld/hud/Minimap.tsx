@@ -7,7 +7,7 @@ import { clockText, hourAt } from '../../../../game/world/dayNight';
 export interface MinimapMarker {
   x: number;
   z: number;
-  kind: 'drop' | 'porssi' | 'player' | 'police' | 'car';
+  kind: 'drop' | 'porssi' | 'player' | 'police' | 'car' | 'course' | 'gate';
 }
 
 /** Views to cycle through by clicking the map: metres from the centre to the edge. */
@@ -164,6 +164,16 @@ export function Minimap({ world, positionRef, controlRef, markersRef, clockRef }
           g.lineWidth = 1.5;
           g.beginPath();
           g.arc(at[0], at[1], 4.5, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+        } else if (m.kind === 'gate' || m.kind === 'course') {
+          // a parkour course start (cyan) or the run's next gate (pulsing gold)
+          const r = m.kind === 'gate' ? 5 + Math.sin(t * 6) * 1.2 : 4;
+          g.fillStyle = m.kind === 'gate' ? '#ffd23f' : '#3fd2ff';
+          g.strokeStyle = '#14171f';
+          g.lineWidth = 1.5;
+          g.beginPath();
+          g.arc(at[0], at[1], r, 0, Math.PI * 2);
           g.fill();
           g.stroke();
         } else if (m.kind === 'car') {

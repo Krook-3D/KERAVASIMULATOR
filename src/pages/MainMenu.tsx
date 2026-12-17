@@ -107,7 +107,10 @@ export function MainMenu({ onPlay }: { onPlay: () => void }) {
                   <li><b>C</b> (tai Ctrl): kyykky, hidas hiipiminen; juoksusta painettuna liuku matalan esteen ali. Ctrl+W sulkee selaimen välilehden, joten C on varmempi</li>
                   <li><b>F</b> pohjassa: tyylikkäämpi versio liikkeestä (kong-holvi)</li>
                   <li><b>Q</b>: kieriminen. Paina juuri ennen alastuloa, niin kova pudotus ei pysäytä</li>
-                  <li><b>R</b>: palaa viimeiseen turvalliseen kohtaan</li>
+                  <li><b>Q</b> myös pelastaa kovalta pudotukselta: yli 5 metrin pudotus ilman kierähdystä tai täysillä seinään juokseminen kaataa hahmon hetkeksi maahan</li>
+                  <li><b>R</b>: palaa viimeiseen turvalliseen kohtaan, radalla edelliselle portille</li>
+                  <li><b>Radat</b>: parkour-pihalla ja sieltä asemalle on ratoja (sininen rengas maassa ja kartalla). Seiso renkaassa ja paina <b>E</b>. Kulje porttien kautta maaliin; aika, mitali ja tyylipisteet tallentuvat. Askelpalautin keskeyttää</li>
+                  <li><b>Tyylipisteet</b>: jokainen parkour-liike antaa pisteitä, ja liikkeet putkeen ilman pysähtymistä kasvattavat kerrointa. Sama liike peräkkäin antaa vähemmän, kaatuminen vie koko sarjan</li>
                   <li><b>Hiiri</b>: käännä kameraa hahmon takana</li>
                   <li><b>Tähtää ja klikkaa</b>: käytä ovea tai puhu ihmiselle, kun seisot vieressä</li>
                   <li><b>Hiiren oikea</b>: näytä kohteen toiminnot (käytä, puhu, tarkastele)</li>

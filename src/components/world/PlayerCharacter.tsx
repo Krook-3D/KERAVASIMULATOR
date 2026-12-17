@@ -6,7 +6,7 @@ import type { WorldXZ } from '../../game/world/projection';
 import { ARRIVE_EPSILON } from '../../game/world/movement';
 import { sampleGround, type BlockedFn } from '../../game/movement/groundMotion';
 import { solidBlocked, solidGround, type SolidSource } from '../../game/parkour/solids';
-import { createMover, placeMover, speedOf, stepMover, type MoveInput, type Mover } from '../../game/movement/movementController';
+import { createMover, placeMover, speedOf, stepMover, type MoveEvents, type MoveInput, type Mover } from '../../game/movement/movementController';
 import { gaitFor, landingDip } from '../../game/movement/gait';
 import { ankleFrom, footPlacement, LEG } from '../../game/movement/footPlacement';
 import { sfx } from '../../audio';
@@ -65,6 +65,10 @@ interface PlayerCharacterProps {
   activity?: { face: WorldXZ; pose: 'fish' | 'chop' | 'mine'; period?: number } | null;
   /** Solids with heights (outdoors): stood on and run into instead of the flat collider. */
   solids?: readonly SolidSource[];
+  /** Every frame after the controller step: what happened (for courses and style points). */
+  onMoveEvents?: (ev: MoveEvents, m: Mover, dt: number) => void;
+  /** R goes here instead of the last steady spot when it returns a point (a course's last gate). */
+  resetPoint?: () => { x: number; y: number; z: number; yaw: number } | null;
 }
 
 
@@ -72,7 +76,7 @@ interface PlayerCharacterProps {
 const SAFE_EVERY = 0.5;
 
 /** The player: skinned humanoid driven by the movement controller, with procedural run/idle animation. */
-export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, groundBelow, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity, solids }: PlayerCharacterProps) {
+export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, groundBelow, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity, solids, onMoveEvents, resetPoint }: PlayerCharacterProps) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
@@ -99,6 +103,10 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const accel = useRef(0);
   /** Time since the last landing (s) and how hard it was, for the legs giving. */
   const dip = useRef({ t: -1, impact: 0, hold: 0 });
+  const onMoveRef = useRef(onMoveEvents);
+  onMoveRef.current = onMoveEvents;
+  const resetPointRef = useRef(resetPoint);
+  resetPointRef.current = resetPoint;
   const canSteerRef = useRef(!!canSteer);
   canSteerRef.current = !!canSteer;
 
@@ -190,7 +198,14 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     const t = performance.now() / 1000;
 
     // R: back to the last steady spot on the ground
-    if (steer && keys.reset && safe.current) {
+    const cp = steer && keys.reset ? resetPointRef.current?.() ?? null : null;
+    if (cp) {
+      placeMover(m, cp.x, cp.y, cp.z);
+      m.yaw = cp.yaw;
+      g.rotation.y = cp.yaw;
+      pos.set(cp.x, cp.y, cp.z);
+      dip.current.t = -1;
+    } else if (steer && keys.reset && safe.current) {
       const s = safe.current;
       placeMover(m, s.x, s.y, s.z);
       dip.current.t = -1;
@@ -239,6 +254,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     // knocked down: the ragdoll takes the body from the pose it had, and moves the root until it gets up
     if (ev.action === 'knockdown') tumble.current.start(m, animator.current.pose, outfit.height ?? 1);
     tumble.current.step(m, dt, ground, blocked);
+    onMoveRef.current?.(ev, m, dt);
     const mo = m.motion;
     if (toTarget && ev.blocked && ev.moved < 1e-3) {
       // fully blocked on the way to a target: stop where we are
