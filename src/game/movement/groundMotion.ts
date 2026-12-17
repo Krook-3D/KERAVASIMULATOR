@@ -109,6 +109,8 @@ export interface MotionInput {
   vel?: [number, number];
   /** Gravity for this step (m/s²); MOTION.gravity when left out. */
   gravity?: number;
+  /** Body height this step (standing, crouched, sliding), for steppers with a real body shape. */
+  height?: number;
 }
 
 export interface MotionResult {
@@ -120,7 +122,16 @@ export interface MotionResult {
   tookOff: boolean;
   /** Touched down this step, with this downward speed (m/s, > 0). */
   landed: number | null;
+  /** Horizontal velocity left after sliding along what blocked the move (physics steppers). */
+  vel?: [number, number];
 }
+
+/**
+ * One motion step: stepMotion below (column checks on the ground and wall
+ * queries), or a physics body (game/physics/rapier CharacterPhysics.stepper)
+ * with the same contract.
+ */
+export type MotionStepper = (s: MotionState, input: MotionInput, dt: number, ground: GroundFn, blocked?: BlockedFn) => MotionResult;
 
 export function createMotion(x: number, y: number, z: number): MotionState {
   return { x, y, z, vy: 0, vx: 0, vz: 0, grounded: true, airTime: 0 };

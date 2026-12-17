@@ -6,6 +6,8 @@ import { levelFromXp } from '../../../game/xp/xp';
 import { bodyShape } from '../../../game/player/body';
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { usePlayerPhysics } from './usePlayerPhysics';
+import { usePhysicsDebug } from './useDebugHook';
 import * as THREE from 'three';
 import type { LngLat } from '../../../types/game';
 import { lngLatToWorld, worldToLngLat, type WorldXZ } from '../../../game/world/projection';
@@ -146,6 +148,9 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
 
   // ------------------------------------------------------------ map
   const w = useWorldSetup(scene);
+  const physics = usePlayerPhysics(w);
+  const housesOf = useCallback(() => w.houseColRef.current, [w.houseColRef]);
+  usePhysicsDebug(physics);
   const { layout, terrain, doors } = w;
 
   const cameraOffset = useMemo(() => {
@@ -689,6 +694,8 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
           onLockChange={setPointerLocked}
           onMoveEvents={inWorld ? parkour.onMove : undefined}
           resetPoint={parkour.resetPoint}
+          physics={inWorld ? physics : null}
+          houses={housesOf}
           activity={fishing.session ? { face: fishing.session.spot.water, pose: 'fish' } : gathering.session ? { face: gathering.session.at, pose: gathering.session.src.skill === 'mining' ? 'mine' : 'chop', period: gathering.session.tool.swing } : null}
         />
       </Canvas>

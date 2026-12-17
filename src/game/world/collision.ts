@@ -11,10 +11,17 @@ const CELL = 25;
  * slides along walls and stops when fully blocked.
  */
 /** A footprint with its vertical extent (absolute heights). */
-interface Solid { poly: WorldXZ[]; base: number; top: number }
+export interface BuildingSolid { poly: WorldXZ[]; base: number; top: number }
+type Solid = BuildingSolid;
 
 export class BuildingCollider {
   private cells = new Map<string, Solid[]>();
+  private list: Solid[] = [];
+
+  /** Every footprint once, with its heights (for building physics colliders from the same data). */
+  solids(): readonly BuildingSolid[] {
+    return this.list;
+  }
 
   /**
    * `span` gives a building's floor and roof heights, so the player can stand
@@ -30,6 +37,7 @@ export class BuildingCollider {
       }
       const [base, top] = span?.(b) ?? [-Infinity, Infinity];
       const solid: Solid = { poly: b.footprint, base, top };
+      this.list.push(solid);
       for (let cx = Math.floor(minX / CELL); cx <= Math.floor(maxX / CELL); cx++) {
         for (let cz = Math.floor(minZ / CELL); cz <= Math.floor(maxZ / CELL); cz++) {
           const key = `${cx},${cz}`;
