@@ -3,7 +3,9 @@ import { PARKOUR, speedOf } from '../movement/movementController';
 import { gaitShape, locomotionPose } from './locomotion';
 import { airPose, climbPose, hangPose, rollPose, skidPose, slidePose, vaultPose, wallClimbPose, wallRunLegs } from './movePoses';
 import { LEDGE_GAP } from '../parkour/moves';
-import { blendToward, clamp01, restPose, type Pose } from './pose';
+import type { Tumble } from '../physics/tumble';
+import { getupPose } from './getup';
+import { blendToward, clamp01, copyPose, restPose, type Pose } from './pose';
 
 /**
  * Turns the movement controller's state into a body pose every frame: the
@@ -40,7 +42,7 @@ export class Animator {
    * `airHeight`: height over the ground below while in the air (m).
    * `scale`: the character's size against the rig (1 = 1.7 m tall), so hands meet tops and ledges.
    */
-  update(m: Mover, dt: number, t: number, opts: { lean?: number; airHeight?: number; scale?: number } = {}): Pose {
+  update(m: Mover, dt: number, t: number, opts: { lean?: number; airHeight?: number; scale?: number; tumble?: Tumble } = {}): Pose {
     const sc = opts.scale ?? 1;
     const st = m.state;
     const sp = speedOf(m);
@@ -66,7 +68,13 @@ export class Animator {
     locomotionPose(out, this.phase, this.gaitSpeed, t, opts.lean ?? 0);
     const turn: BodyTurn = { pitch: 0, roll: 0 };
     const tr = m.trav;
-    if (tr) {
+    const down = st === 'tumble' && opts.tumble?.rd;
+    if (down) {
+      // the ragdoll has the body: show it as it is
+      copyPose(out, opts.tumble!.pose);
+    } else if (st === 'getup' && opts.tumble) {
+      getupPose(out, clamp01(m.stateTime / PARKOUR.getupTime), opts.tumble.faceDown, opts.tumble.from, t);
+    } else if (tr) {
       const k = clamp01(tr.t / tr.dur);
       const dx = tr.dir[0], dz = tr.dir[1];
       const edgeFwd = ((tr.edge[0] - m.motion.x) * dx + (tr.edge[1] - m.motion.z) * dz) / sc;
@@ -95,8 +103,10 @@ export class Animator {
 
     // cross-fade: fast into a move, a little softer back into the gait
     const into = tr || st === 'hang' || st === 'roll' || st === 'slide' || st === 'wallrun' || st === 'skid';
+    // down and getting up the pose is already continuous (it starts from the body's own shape)
+    const direct = down || (st === 'getup' && !!opts.tumble);
     const rate = into ? BLEND.toMove : !m.motion.grounded ? BLEND.toAir : this.sinceChange < 0.25 ? BLEND.toGait : BLEND.gait;
-    blendToward(this.pose, out, Math.min(1, dt * rate));
+    blendToward(this.pose, out, direct ? 1 : Math.min(1, dt * rate));
     // the roll's spin is not blended (a whole turn), the rest is
     this.turn = {
       pitch: st === 'roll' ? turn.pitch : this.turn.pitch + (turn.pitch - this.turn.pitch) * Math.min(1, dt * 14),

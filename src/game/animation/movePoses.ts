@@ -13,22 +13,22 @@ type Side = 'L' | 'R';
 const SIDES: Side[] = ['L', 'R'];
 const outward = (s: Side) => (s === 'L' ? 1 : -1);
 
-function setLeg(out: Pose, s: Side, thighX: number, shinX: number, footX = 0, thighZ = 0) {
+export function setLeg(out: Pose, s: Side, thighX: number, shinX: number, footX = 0, thighZ = 0) {
   out.rot[`thigh${s}`] = [thighX, 0, thighZ];
   out.rot[`shin${s}`] = [shinX, 0, 0];
   out.rot[`foot${s}`] = [footX, 0, 0];
 }
-function setArm(out: Pose, s: Side, upperX: number, foreX: number, upperZ = outward(s) * 0.1, upperY = 0) {
+export function setArm(out: Pose, s: Side, upperX: number, foreX: number, upperZ = outward(s) * 0.1, upperY = 0) {
   out.rot[`upperArm${s}`] = [upperX, upperY, upperZ];
   out.rot[`forearm${s}`] = [foreX, 0, 0];
   out.rot[`hand${s}`] = [0, 0, 0];
 }
 /** A leg reaching its ankle to (fwd, down) from the hip joint, sole at world pitch `pitch`. */
-function legTo(out: Pose, s: Side, fwd: number, down: number, pitch = 0, thighZ = 0) {
+export function legTo(out: Pose, s: Side, fwd: number, down: number, pitch = 0, thighZ = 0) {
   const ik = legAngles(fwd, down);
   setLeg(out, s, ik.thighX, ik.shinX, pitch - (ik.thighX + ik.shinX), thighZ);
 }
-function torso(out: Pose, spine: number, chest = 0, neck = 0, head = 0) {
+export function torso(out: Pose, spine: number, chest = 0, neck = 0, head = 0) {
   out.rot.spine[0] = spine;
   out.rot.chest[0] = chest;
   out.rot.neck[0] = neck;

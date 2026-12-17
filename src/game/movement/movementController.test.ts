@@ -222,10 +222,16 @@ describe('landing and rolling', () => {
     run(r.m, 90, 60, () => input({ dirX: 1, sprint: true }));
     expect(speedOf(r.m)).toBeGreaterThan(PARKOUR.jog);
   });
-  it('a very big drop takes a long recovery', () => {
+  it('a very big drop knocks you down, and you get up again', () => {
     const r = dropFrom(9);
     expect(r.landing).toBe('veryHard');
-    expect(r.m.recover).toBeGreaterThan(0.6);
+    expect(r.m.state).toBe('tumble');
+    expect(r.m.knock?.cause).toBe('landing');
+    // with no physics to hand back control the controller stands up by itself: never stuck on the ground
+    run(r.m, Math.ceil((PARKOUR.tumbleMax + PARKOUR.getupTime) * 60) + 2, 60, () => input({ dirX: 1 }));
+    expect(['idle', 'walk', 'jog']).toContain(r.m.state);
+    run(r.m, 60, 60, () => input({ dirX: 1 }));
+    expect(speedOf(r.m)).toBeGreaterThan(2);
   });
   it('rolling the same big drop keeps the speed instead', () => {
     const r = dropFrom(4, true);
