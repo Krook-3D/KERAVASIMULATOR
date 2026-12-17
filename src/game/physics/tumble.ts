@@ -2,6 +2,33 @@ import type { BlockedFn, GroundFn } from '../movement/groundMotion';
 import { endTumble, type Mover } from '../movement/movementController';
 import { copyPose, restPose, type Pose } from '../animation/pose';
 import { Ragdoll, ragdollPose } from './ragdoll';
+import { RapierRagdoll } from './rapier/ragdoll';
+import type { PhysicsWorld } from './rapier/physicsWorld';
+import type { Joint } from '../animation/pose';
+
+/** What the tumble needs from a ragdoll: the Verlet one indoors, the Rapier one outdoors. */
+export interface TumbleBody {
+  readonly scale: number;
+  step(dt: number, ground: GroundFn, blocked?: BlockedFn): void;
+  at(j: Joint): [number, number, number];
+  settled(): boolean;
+  lying(): { faceDown: boolean; head: [number, number]; hips: [number, number, number] };
+  free?(): void;
+}
+
+/** The Rapier world to put the body in (outdoors), with the lowest floor for the safety net. */
+export interface TumblePhysics {
+  pw: PhysicsWorld;
+  floor?: (x: number, z: number) => number;
+  /** The world is stepped by the caller once per frame (the game); false steps it here (tests). */
+  external?: boolean;
+}
+
+/**
+ * Active ragdoll at the start of a fall: the motors hold the pose the body
+ * had (a brace) and fade out over this long (s), then it is a full ragdoll.
+ */
+export const BRACE = { stiffness: 260, time: 0.35 };
 import { freeSpot } from '../parkour/sense';
 
 /**
@@ -12,7 +39,7 @@ import { freeSpot } from '../parkour/sense';
  * animation reads `pose` while down and `from` / `faceDown` while getting up.
  */
 export class Tumble {
-  rd: Ragdoll | null = null;
+  rd: TumbleBody | null = null;
   /** The ragdoll's shape as a pose seen from the root, every frame while down. */
   readonly pose = restPose();
   /** Its last shape, seen from the getting-up root, and which way up it lay. */
@@ -21,10 +48,12 @@ export class Tumble {
   /** Impacts this step (m/s), for sounds: a body hitting the ground. */
   thud = 0;
   private yaw = 0;
+  /** The pose the active ragdoll holds at the start (the pose it went down in). */
+  private brace = restPose();
   private wasDown = new Set<number>();
 
-  /** Starts the fall from `pose` (the body's pose this frame) at the mover's place. */
-  start(m: Mover, pose: Pose, scale = 1) {
+  /** Starts the fall from `pose` (the body's pose this frame) at the mover's place; on Rapier bodies and joints when `physics` is given. */
+  start(m: Mover, pose: Pose, scale = 1, physics?: TumblePhysics) {
     const k = m.knock ?? { vx: 0, vy: 0, vz: 0, cause: 'hit' as const };
     const mo = m.motion;
     this.yaw = m.yaw;
@@ -32,7 +61,13 @@ export class Tumble {
     // which way the upper body tips: forward over the legs after a landing, back off a wall or a hit
     const tip = k.cause === 'landing' ? 1.8 + Math.hypot(k.vx, k.vz) * 0.25 : -2.6;
     const spin: [number, number, number] = [fx * tip, 0, fz * tip];
-    this.rd = new Ragdoll(pose, mo.x, mo.y, mo.z, m.yaw, scale, [k.vx, k.vy, k.vz], spin);
+    this.rd?.free?.();
+    if (physics) {
+      const rr = new RapierRagdoll(physics.pw, pose, mo.x, mo.y, mo.z, m.yaw, scale, [k.vx, k.vy, k.vz], spin, { ownsStep: !physics.external, floor: physics.floor });
+      copyPose(this.brace, pose);
+      rr.setActive(this.brace, BRACE.stiffness);
+      this.rd = rr;
+    } else this.rd = new Ragdoll(pose, mo.x, mo.y, mo.z, m.yaw, scale, [k.vx, k.vy, k.vz], spin);
     this.wasDown.clear();
     copyPose(this.pose, pose);
   }
@@ -41,12 +76,18 @@ export class Tumble {
   step(m: Mover, dt: number, ground: GroundFn, blocked?: BlockedFn): boolean {
     this.thud = 0;
     if (m.state !== 'tumble' || !this.rd) {
+      this.rd?.free?.();
       this.rd = null;
       return false;
     }
     const rd = this.rd;
     const before = ['hips', 'chest', 'head'].map((j) => rd.at(j as 'hips')[1]);
     rd.step(dt, ground, blocked);
+    // active → full: the brace fades out
+    if (rd instanceof RapierRagdoll && rd.mode === 'active') {
+      const left = 1 - rd.t / BRACE.time;
+      rd.setActive(left > 0 ? this.brace : null, BRACE.stiffness * Math.max(0, left));
+    }
     // a thud the first time the hips, chest or head meet the ground
     ['hips', 'chest', 'head'].forEach((j, i) => {
       const p = rd.at(j as 'hips');
@@ -74,6 +115,7 @@ export class Tumble {
       const uy = free ? ground(ux, uz, gy + 0.6) : gy;
       ragdollPose(rd, ux, uy, uz, yaw, this.from);
       endTumble(m, ux, uy, uz, yaw);
+      rd.free?.();
       this.rd = null;
     }
     return true;
