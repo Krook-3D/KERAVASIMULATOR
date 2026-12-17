@@ -66,6 +66,7 @@ import { useNpcTalk } from './systems/useNpcTalk';
 import { useBarber } from './systems/useBarber';
 import { useInteraction } from './systems/useInteraction';
 import { usePackageDrops } from './systems/usePackageDrops';
+import { useParkourZones } from './systems/useParkourZones';
 import { useParkourChallenges } from './systems/useParkourChallenges';
 import { ChallengeHud } from './hud/ChallengeHud';
 import { ChallengeMarkers } from '../ChallengeMarkers';
@@ -364,6 +365,7 @@ export function GameWorld({ start, color, playerName, introDone, highQuality, on
 
   // ------------------------------------------------------------ keyboard + mouse-look controls
   const controlRef = useRef(createControls());
+  useParkourZones({ w, inWorld: scene === 'world' && !cutscene, positionRef, setToast });
   const parkour = useParkourChallenges({ w, inWorld: scene === 'world' && !cutscene, positionRef, controlRef, blocked: inputLocked });
   const [pointerLocked, setPointerLocked] = useState(false);
   const [nearSpot, setNearSpot] = useState(false);

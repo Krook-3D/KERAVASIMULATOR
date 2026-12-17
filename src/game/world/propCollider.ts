@@ -1,9 +1,10 @@
 import type { WorldXZ } from './projection';
+import type { SurfaceMaterial } from '../physics/rapier/materials';
 
 const CELL = 8;
 
 /** Vertical extent of a shape (absolute heights); props without one fill the whole column. */
-interface Span { base: number; top: number }
+interface Span { base: number; top: number; material?: SurfaceMaterial }
 
 export type PropShape =
   | ({ kind: 'circle'; x: number; z: number; r: number } & Span)
@@ -35,22 +36,22 @@ export class PropCollider {
   }
 
   /** A post or trunk of radius r; `top` / `base` (absolute) when it has a top you can stand on. */
-  circle(x: number, z: number, r: number, top = Infinity, base = -Infinity) {
-    this.add({ kind: 'circle', x, z, r, base, top }, r + 1);
+  circle(x: number, z: number, r: number, top = Infinity, base = -Infinity, material?: SurfaceMaterial) {
+    this.add({ kind: 'circle', x, z, r, base, top, material }, r + 1);
     return this;
   }
 
   /** Box of half-width `hw` (local x) and half-depth `hd` (local z), turned by `yaw` around Y. */
-  box(x: number, z: number, hw: number, hd: number, yaw: number, top = Infinity, base = -Infinity) {
-    this.add({ kind: 'box', x, z, hw, hd, cos: Math.cos(yaw), sin: Math.sin(yaw), base, top }, Math.hypot(hw, hd) + 1);
+  box(x: number, z: number, hw: number, hd: number, yaw: number, top = Infinity, base = -Infinity, material?: SurfaceMaterial) {
+    this.add({ kind: 'box', x, z, hw, hd, cos: Math.cos(yaw), sin: Math.sin(yaw), base, top, material }, Math.hypot(hw, hd) + 1);
     return this;
   }
 
   /** A box given in a parent's local frame (origin + yaw), e.g. a part of a bus shelter. */
-  boxIn(ox: number, oz: number, yaw: number, lx: number, lz: number, hw: number, hd: number, top = Infinity, base = -Infinity) {
+  boxIn(ox: number, oz: number, yaw: number, lx: number, lz: number, hw: number, hd: number, top = Infinity, base = -Infinity, material?: SurfaceMaterial) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     // three.js rotation.y: world = (x c + z s, -x s + z c)
-    return this.box(ox + lx * c + lz * s, oz - lx * s + lz * c, hw, hd, yaw, top, base);
+    return this.box(ox + lx * c + lz * s, oz - lx * s + lz * c, hw, hd, yaw, top, base, material);
   }
 
   private hits(s: PropShape, x: number, z: number, radius: number) {

@@ -17,7 +17,8 @@ import { placeBusStops, type BusStop } from '../../../game/world/transit';
 import { BuildingCollider } from '../../../game/world/collision';
 import { buildingBase, isSmallHouse } from '../../../game/world/geometry';
 import type { SolidSource } from '../../../game/parkour/solids';
-import { inYard, placeYard } from '../../../game/parkour/yard';
+import { inYard, placeYard, YARD_AT, YARD_HALF } from '../../../game/parkour/yard';
+import { addParkourColliders, locateZones, placeParkourObjects, worldParts, type PlacedObject, type WorldPart, type Zone } from '../../../game/parkour/objects';
 import { carSolidSections } from '../vehicles/carBodies';
 import { bodyRoll } from '../../../game/vehicle/traffic';
 import { WaterIndex, waterBlocks } from '../../../game/world/water';
@@ -300,8 +301,51 @@ export function useWorldSetup(scene: SceneId) {
   /** The parkour training yard's blocks, standing on the ground. */
   const yard = useMemo(() => (terrain ? placeYard((x, z) => terrain.groundAt(x, z)) : []), [terrain]);
 
+  /**
+   * Parkour objects all over town and the six zones (game/parkour/objects):
+   * placed from the map, clear of roads, buildings, doors, stops, the
+   * station, the tracks, water and the places the game keeps free.
+   */
+  const parkour = useMemo((): { zones: Zone[]; objects: PlacedObject[]; parts: WorldPart[]; stats: Record<string, number> } => {
+    if (!world || !collider || !terrain || !layout || !doors || !water) return { zones: [], objects: [], parts: [], stats: {} };
+    const tori = lngLatToWorld(TORI_LNGLAT);
+    const zones = locateZones(world, toWorld(layout, [0, 55]), [
+      { at: tori, r: 45 },
+      { at: YARD_AT, r: Math.hypot(...YARD_HALF) + 5 },
+    ]);
+    // street furniture already standing: lamps, parked cars, trees, shelters
+    const standing = new PropCollider();
+    for (const l of streetProps.lamps) standing.circle(l.x, l.z, 0.5);
+    for (const car of streetProps.cars) standing.box(car.x, car.z, 1.1, 2.6, car.rotation);
+    for (const t of trees) standing.circle(t.x, t.z, 0.6 * t.scale);
+    for (const b of busStops) standing.circle(b.at[0], b.at[1], 5);
+    const crossingNear = (p: WorldXZ) =>
+      terrain.crossings.some((c) => c.kind !== 'end' && Math.hypot(p[0] - c.at[0], p[1] - c.at[1]) < c.span + c.ramp + c.halfWidth + 6);
+    const excluded = (p: WorldXZ) =>
+      excludeTrees(p) ||
+      inYard(p, 4) ||
+      isTrackBlocked(layout, p) ||
+      water.isWater(p) ||
+      dist(p, tori) < 40 ||
+      dist(p, PRISON_AT) < 60 ||
+      crossingNear(p) ||
+      standing.isBlocked(p, 0.3);
+    const keepClear = [
+      ...Object.values(doors).map((d) => ({ at: d.at, r: 7 })),
+      ...cookSpots.map((c) => ({ at: c.at, r: 3 })),
+      ...loot.map((l) => ({ at: [l.x, l.z] as WorldXZ, r: 1.5 })),
+      ...stashes.map((s) => ({ at: s.at, r: 2 })),
+      ...(jonneAt ? [{ at: jonneAt, r: 4 }] : []),
+    ];
+    const ground = (x: number, z: number) => terrain.groundAt(x, z);
+    const stats: Record<string, number> = {};
+    const objects = placeParkourObjects({ world, zones, ground, building: (p, c) => collider.isBlocked(p, c), excluded, keepClear, stats });
+    return { zones, objects, parts: worldParts(objects, ground), stats };
+  }, [world, collider, terrain, layout, doors, water, streetProps, trees, busStops, cookSpots, loot, stashes, jonneAt, excludeTrees]);
+
   const propCollider = useMemo(() => {
     const c = new PropCollider();
+    addParkourColliders(c, parkour.parts);
     const g = (x: number, z: number) => (terrain ? terrain.surfaceAt(x, z) : 0);
     for (const b of yard) c.box(b.cx, b.cz, b.w / 2, b.d / 2, 0, b.top, b.bottom);
     for (const l of streetProps.lamps) c.circle(l.x, l.z, 0.18);
@@ -348,7 +392,7 @@ export function useWorldSetup(scene: SceneId) {
       }
     }
     return c;
-  }, [streetProps, trees, busStops, terrain, quarries, yard]);
+  }, [streetProps, trees, busStops, terrain, quarries, yard, parkour]);
   propColRef.current = propCollider;
 
   /** Everything with a height the player can stand on or run into (game/parkour/solids). */
@@ -383,6 +427,7 @@ export function useWorldSetup(scene: SceneId) {
       propCollider,
       solids,
       yard,
+      parkour,
       plots,
       quarries,
       houseColRef,
@@ -399,7 +444,7 @@ export function useWorldSetup(scene: SceneId) {
       niceSpots,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, groundBelow, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, solids, yard, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
+    [ready, world, layout, prisma, placed, terrain, collider, doors, groundHeight, groundBelow, extraBlocked, water, npcPassable, excludeTrees, grassBlocked, trees, streetProps, propCollider, solids, yard, parkour, plots, quarries, houseColRef, clampToWorld, loot, npcs, cookSpots, busStops, trainStops, stashes, jonneAt, jonneYaw, uglySpots, niceSpots],
   );
 }
 
