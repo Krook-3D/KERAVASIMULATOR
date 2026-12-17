@@ -1,0 +1,10 @@
+export { loadRapier, rapierIfLoaded, type Rapier } from './engine';
+export { LAYER, GROUPS, groups } from './groups';
+export { MATERIALS, type SurfaceMaterial } from './materials';
+export { PhysicsWorld, PHYSICS_HZ, yawQuat, type ColliderInfo } from './physicsWorld';
+export { TerrainStreamer, type FloorFn } from './terrainStreamer';
+export { buildStaticScene, deckMesh, TALL, type StaticSceneInput } from './staticScene';
+export { RapierSolids } from './rapierSolids';
+export { CharacterPhysics, CAPSULE } from './characterBody';
+export { SensorSet, type SensorEvent } from './sensors';
+export { PlayerPhysics, type PlayerPhysicsInput, type PhysicsStats } from './playerPhysics';

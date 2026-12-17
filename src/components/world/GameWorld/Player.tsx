@@ -10,6 +10,8 @@ import { ClickMarker } from '../ClickMarker';
 import { CameraRig } from '../CameraRig';
 import type { ControlState } from '../controls';
 import type { MoveEvents, Mover } from '../../../game/movement/movementController';
+import type { PlayerPhysics } from '../../../game/physics/rapier/playerPhysics';
+import type { PropCollider } from '../../../game/world/propCollider';
 
 /** Places the camera once the station is known: a view from the platform towards the train. */
 export function PlaceCamera({ offset, follow }: { offset: THREE.Vector3; follow: MutableRefObject<THREE.Vector3> }) {
@@ -49,6 +51,9 @@ export function Player(props: {
   activity?: { face: WorldXZ; pose: 'fish' | 'chop' | 'mine'; period?: number } | null;
   onMoveEvents?: (ev: MoveEvents, m: Mover, dt: number) => void;
   resetPoint?: () => { x: number; y: number; z: number; yaw: number } | null;
+  /** Rapier outdoors (null indoors and while the engine loads). */
+  physics?: PlayerPhysics | null;
+  houses?: () => PropCollider | null;
 }) {
   const { route, positionRef } = props;
   const target = route[0] ?? null;
@@ -76,6 +81,8 @@ export function Player(props: {
         activity={props.activity}
         onMoveEvents={props.onMoveEvents}
         resetPoint={props.resetPoint}
+        physics={props.physics}
+        houses={props.houses}
       />
       <KarmaAura karma={props.karma} followRef={positionRef} visible={props.auraVisible} />
       {target && <ClickMarker point={route[route.length - 1] ?? target} y={props.markerY} />}

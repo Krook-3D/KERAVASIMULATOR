@@ -4,7 +4,9 @@ import { playFootstep } from '../../audio/footsteps';
 import * as THREE from 'three';
 import type { WorldXZ } from '../../game/world/projection';
 import { ARRIVE_EPSILON } from '../../game/world/movement';
-import { sampleGround, type BlockedFn } from '../../game/movement/groundMotion';
+import { sampleGround, stepMotion, type BlockedFn } from '../../game/movement/groundMotion';
+import type { PlayerPhysics } from '../../game/physics/rapier/playerPhysics';
+import type { PropCollider } from '../../game/world/propCollider';
 import { solidBlocked, solidGround, type SolidSource } from '../../game/parkour/solids';
 import { createMover, placeMover, speedOf, stepMover, type MoveEvents, type MoveInput, type Mover } from '../../game/movement/movementController';
 import { gaitFor, landingDip } from '../../game/movement/gait';
@@ -69,6 +71,14 @@ interface PlayerCharacterProps {
   onMoveEvents?: (ev: MoveEvents, m: Mover, dt: number) => void;
   /** R goes here instead of the last steady spot when it returns a point (a course's last gate). */
   resetPoint?: () => { x: number; y: number; z: number; yaw: number } | null;
+  /**
+   * Rapier outdoors (game/physics/rapier): when set together with `solids`,
+   * the body is a capsule moved by the character controller and the parkour
+   * queries read the colliders; `solids` is then only the fallback.
+   */
+  physics?: PlayerPhysics | null;
+  /** Player-built houses, added to the physics world when they change. */
+  houses?: () => PropCollider | null;
 }
 
 
@@ -76,7 +86,7 @@ interface PlayerCharacterProps {
 const SAFE_EVERY = 0.5;
 
 /** The player: skinned humanoid driven by the movement controller, with procedural run/idle animation. */
-export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, groundBelow, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity, solids, onMoveEvents, resetPoint }: PlayerCharacterProps) {
+export function PlayerCharacter({ color, appearance, shape, positionRef, target, collider, onArrive, groundHeight, groundBelow, extraBlocked, visible, scriptRef, held, controlRef, canSteer, onSteerStart, onSteerEnd, activity, solids, onMoveEvents, resetPoint, physics, houses }: PlayerCharacterProps) {
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
@@ -180,7 +190,11 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     if (body.current) body.current.rotation.set(0, 0, 0);
 
     const base = (x: number, z: number, y: number) => (groundBelow ? groundBelow(x, z, y) : groundHeight([x, z]));
-    const ground = solids ? solidGround(base, solids) : base;
+    // outdoors with Rapier: the colliders are the solids, the capsule is the body
+    const phys = solids && !(window as unknown as { __keravaNoRapier?: boolean }).__keravaNoRapier ? physics ?? null : null;
+    if (phys) phys.syncHouses(houses?.() ?? null);
+    const solidList = phys ? phys.solids : solids;
+    const ground = solidList ? solidGround(base, solidList) : base;
     // something else moved the player (teleport, door, cutscene): start the controller there, on the ground
     let m = mover.current;
     if (!m || Math.hypot(m.motion.x - pos.x, m.motion.z - pos.z) > 0.5 || Math.abs(m.motion.y - pos.y) > 3) {
@@ -189,8 +203,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       else m = mover.current = createMover(pos.x, y, pos.z, g.rotation.y);
       safe.current = null;
     }
-    const blocked: BlockedFn = solids
-      ? solidBlocked(solids, (x, z, fx, fz) => !!extraBlocked?.([x, z], [fx, fz], true))
+    const blocked: BlockedFn = solidList
+      ? solidBlocked(solidList, (x, z, fx, fz) => !!extraBlocked?.([x, z], [fx, fz], true))
       : (x, z, fx, fz) => !!collider?.isBlocked([x, z]) || !!extraBlocked?.([x, z], [fx, fz], true);
     const keys = pressed.current;
     pressed.current = { jump: false, roll: false, reset: false };
@@ -212,8 +226,12 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     }
 
     // what the player wants this frame
-    const [kx, kz] = steer ? moveDir(controlRef!.current) : [0, 0];
-    const mods = steer ? heldMods(controlRef!.current) : { sprint: false, crouch: false, jump: false, freestyle: false };
+    // ?debug=1 test autopilot: window.__keravaAuto = { dirX, dirZ, sprint } runs in a world direction
+    const auto = (window as unknown as { __keravaAuto?: { dirX: number; dirZ: number; sprint?: boolean; crouch?: boolean } | null }).__keravaAuto;
+    const [kx, kz] = auto ? [auto.dirX, auto.dirZ] : steer ? moveDir(controlRef!.current) : [0, 0];
+    const mods = auto
+      ? { sprint: !!auto.sprint, crouch: !!auto.crouch, jump: false, freestyle: false }
+      : steer ? heldMods(controlRef!.current) : { sprint: false, crouch: false, jump: false, freestyle: false };
     const input: MoveInput = {
       dirX: kx, dirZ: kz, sprint: mods.sprint, crouch: mods.crouch, jumpHeld: mods.jump,
       jumpPressed: steer && keys.jump, rollPressed: steer && keys.roll, freestyle: mods.freestyle,
@@ -250,10 +268,12 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     }
 
     const wasState = m.state;
-    const ev = stepMover(m, input, dt, ground, blocked);
+    phys?.beginFrame(m.motion.x, m.motion.z);
+    const ev = stepMover(m, input, dt, ground, blocked, phys ? phys.cp.stepper : stepMotion);
     // knocked down: the ragdoll takes the body from the pose it had, and moves the root until it gets up
     if (ev.action === 'knockdown') tumble.current.start(m, animator.current.pose, outfit.height ?? 1);
     tumble.current.step(m, dt, ground, blocked);
+    phys?.endFrame(dt);
     onMoveRef.current?.(ev, m, dt);
     const mo = m.motion;
     if (toTarget && ev.blocked && ev.moved < 1e-3) {

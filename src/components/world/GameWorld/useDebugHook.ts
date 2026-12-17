@@ -1,3 +1,4 @@
+import type { PhysicsStats, PlayerPhysics } from '../../../game/physics/rapier/playerPhysics';
 import type { RoinaId } from '../../../game/gym/roina';
 import { useEffect, type MutableRefObject } from 'react';
 import type * as THREE from 'three';
@@ -111,4 +112,19 @@ export function useDebugHook(d: {
       setup: w,
     };
   });
+}
+
+/**
+ * `window.__keravaPhysics()` (always on, read-only): the Rapier world's
+ * numbers for profiling in the browser: colliders, streamed chunks, steps,
+ * safety-net rescues and the physics time per frame.
+ */
+export function usePhysicsDebug(physics: PlayerPhysics | null) {
+  useEffect(() => {
+    const win = window as unknown as { __keravaPhysics?: () => PhysicsStats | null };
+    win.__keravaPhysics = () => physics?.stats() ?? null;
+    return () => {
+      delete win.__keravaPhysics;
+    };
+  }, [physics]);
 }

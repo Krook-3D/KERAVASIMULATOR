@@ -5,7 +5,7 @@ const CELL = 8;
 /** Vertical extent of a shape (absolute heights); props without one fill the whole column. */
 interface Span { base: number; top: number }
 
-type Shape =
+export type PropShape =
   | ({ kind: 'circle'; x: number; z: number; r: number } & Span)
   | ({ kind: 'box'; x: number; z: number; hw: number; hd: number; cos: number; sin: number } & Span);
 
@@ -15,9 +15,16 @@ type Shape =
  * coarse grid so checks stay cheap.
  */
 export class PropCollider {
-  private cells = new Map<string, Shape[]>();
+  private cells = new Map<string, PropShape[]>();
+  private list: PropShape[] = [];
 
-  private add(s: Shape, reach: number) {
+  /** Every shape once (for building physics colliders from the same data). */
+  shapes(): readonly PropShape[] {
+    return this.list;
+  }
+
+  private add(s: PropShape, reach: number) {
+    this.list.push(s);
     for (let cx = Math.floor((s.x - reach) / CELL); cx <= Math.floor((s.x + reach) / CELL); cx++)
       for (let cz = Math.floor((s.z - reach) / CELL); cz <= Math.floor((s.z + reach) / CELL); cz++) {
         const k = `${cx},${cz}`;
@@ -46,7 +53,7 @@ export class PropCollider {
     return this.box(ox + lx * c + lz * s, oz - lx * s + lz * c, hw, hd, yaw, top, base);
   }
 
-  private hits(s: Shape, x: number, z: number, radius: number) {
+  private hits(s: PropShape, x: number, z: number, radius: number) {
     if (s.kind === 'circle') return Math.hypot(x - s.x, z - s.z) < s.r + radius;
     const dx = x - s.x, dz = z - s.z;
     // into the box's local frame (inverse of the rotation above)

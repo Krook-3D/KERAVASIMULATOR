@@ -1,4 +1,4 @@
-import { createMotion, MOTION, sampleGround, slopeSpeedFactor, stepMotion, type BlockedFn, type GroundFn, type MotionState } from './groundMotion';
+import { createMotion, MOTION, sampleGround, slopeSpeedFactor, stepMotion, type BlockedFn, type GroundFn, type MotionState, type MotionStepper } from './groundMotion';
 import { airMantle, chooseGroundMove, climbUpFrom, findLedge, ledgeAt, PK, reachFor, traversalAt, wallJumpVelocity, wallRunContact, type Ledge, type Traversal, type TraversalKind, type WallContact } from '../parkour/moves';
 import { freeSpot, senseAhead, roomAt, wallNormal } from '../parkour/sense';
 import { BODY } from '../parkour/solids';
@@ -187,7 +187,7 @@ function turnTowards(vx: number, vz: number, dx: number, dz: number, max: number
  * One step of the controller. Call every frame with that frame's input; long
  * frames are split inside so the result doesn't depend on the frame rate.
  */
-export function stepMover(m: Mover, input: MoveInput, dtIn: number, ground: GroundFn, blocked?: BlockedFn): MoveEvents {
+export function stepMover(m: Mover, input: MoveInput, dtIn: number, ground: GroundFn, blocked?: BlockedFn, motion: MotionStepper = stepMotion): MoveEvents {
   const ev: MoveEvents = { jumped: false, landed: null, landing: null, rolled: false, blocked: false, moved: 0, action: null };
   if (dtIn <= 0) return ev;
   if (input.jumpPressed) m.sinceJumpPress = 0;
@@ -195,7 +195,7 @@ export function stepMover(m: Mover, input: MoveInput, dtIn: number, ground: Grou
   const chunks = Math.min(10, Math.max(1, Math.ceil(dtIn / (1 / 60))));
   const dt = dtIn / chunks;
   for (let c = 0; c < chunks; c++) {
-    stepOnce(m, input, dt, ground, ev, blocked);
+    stepOnce(m, input, dt, ground, ev, blocked, motion);
     if (input.arriveDist !== undefined && ev.moved >= input.arriveDist - 1e-6) break;
   }
   return ev;
@@ -317,7 +317,7 @@ function stepHang(m: Mover, input: MoveInput, dt: number, ground: GroundFn, bloc
   }
 }
 
-function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: MoveEvents, blockedIn?: BlockedFn) {
+function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: MoveEvents, blockedIn: BlockedFn | undefined, motion: MotionStepper) {
   const mo = m.motion;
   const walls = blockedIn ?? noWalls;
   m.stateTime += dt;
@@ -483,7 +483,7 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
   const wasGrounded = mo.grounded;
   const gravity = m.state === 'wallrun' ? PK.wallRunGravity : mo.vy > 0 ? PARKOUR.gravityUp : PARKOUR.gravityDown;
   const want = Math.hypot(m.vx, m.vz) * dt;
-  const r = stepMotion(mo, { dirX: 0, dirZ: 0, speed: 0, vel: [m.vx, m.vz], jump, gravity, maxDist: input.arriveDist !== undefined ? Math.max(0, input.arriveDist - ev.moved) : undefined }, dt, ground, blocked);
+  const r = motion(mo, { dirX: 0, dirZ: 0, speed: 0, vel: [m.vx, m.vz], jump, gravity, height: h, maxDist: input.arriveDist !== undefined ? Math.max(0, input.arriveDist - ev.moved) : undefined }, dt, ground, blocked);
   ev.moved += r.moved;
   if (r.blocked) {
     ev.blocked = true;
@@ -495,7 +495,11 @@ function stepOnce(m: Mover, input: MoveInput, dt: number, ground: GroundFn, ev: 
       return done();
     }
     // a wall takes the speed you push into it
-    if (want > 1e-6) {
+    if (r.vel) {
+      // a body that slid along the wall keeps the speed along it
+      m.vx = r.vel[0];
+      m.vz = r.vel[1];
+    } else if (want > 1e-6) {
       const k = Math.min(1, r.moved / want);
       m.vx *= k;
       m.vz *= k;

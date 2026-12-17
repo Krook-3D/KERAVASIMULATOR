@@ -1,26 +1,57 @@
 import { describe, expect, it } from 'vitest';
 import { createMover, speedOf, stepMover, type MoveEvents, type MoveInput, type Mover } from '../movement/movementController';
+import { stepMotion, type BlockedFn, type GroundFn, type MotionStepper } from '../movement/groundMotion';
 import { BoxSet, solidBlocked, solidGround, BODY } from './solids';
 import { senseAhead, wallNormal } from './sense';
 import { PK } from './moves';
+import { loadRapier } from '../physics/rapier/engine';
+import { PhysicsWorld } from '../physics/rapier/physicsWorld';
+import { TerrainStreamer } from '../physics/rapier/terrainStreamer';
+import { CharacterPhysics } from '../physics/rapier/characterBody';
+import { RapierSolids } from '../physics/rapier/rapierSolids';
 
+const R = await loadRapier();
 const flat = () => 0;
 const input = (over: Partial<MoveInput> = {}): MoveInput => ({
   dirX: 0, dirZ: 0, sprint: false, crouch: false, jumpHeld: false, jumpPressed: false, rollPressed: false, ...over,
 });
 
-/** A scene of boxes on flat ground. */
-function scene(build: (b: BoxSet) => void) {
+/**
+ * Every parkour test runs twice: on the old column checks (boxes answer the
+ * ground and wall queries, stepMotion moves the body) and on Rapier (the
+ * boxes are colliders, RapierSolids answers the queries and the character
+ * controller moves the capsule), the way the game runs outdoors.
+ */
+type Backend = 'columns' | 'rapier';
+interface Scene { boxes: BoxSet; ground: GroundFn; blocked: BlockedFn; motion: MotionStepper }
+
+function makeScene(backend: Backend, build: (b: BoxSet) => void): Scene {
   const b = new BoxSet();
   build(b);
-  return { boxes: b, ground: solidGround(flat, [b]), blocked: solidBlocked([b]) };
+  if (backend === 'columns') return { boxes: b, ground: solidGround(flat, [b]), blocked: solidBlocked([b]), motion: stepMotion };
+  const pw = new PhysicsWorld(R);
+  for (const x of b.boxes) {
+    const base = Math.max(x.base, -1), hh = (x.top - base) / 2;
+    pw.addBox(x.x, base + hh, x.z, x.hw, hh, x.hd, Math.atan2(x.sin, x.cos), { kind: 'parkour', material: 'concrete' });
+  }
+  const terrain = new TerrainStreamer(pw, flat, { size: 32, cells: 16, rings: 1 });
+  terrain.update(0, 0, 1e6);
+  pw.flush();
+  const cp = new CharacterPhysics(pw, { terrain, floor: flat });
+  const rs = new RapierSolids(pw);
+  return { boxes: b, ground: solidGround(flat, [rs]), blocked: solidBlocked([rs]), motion: cp.stepper };
 }
 
+for (const backend of ['columns', 'rapier'] as const) describe(backend, () => {
+/** Height precision: exact on columns, within the controller's skin gap on Rapier. */
+const P = backend === 'columns' ? 6 : 1;
+const scene = (build: (b: BoxSet) => void) => makeScene(backend, build);
+
 /** Runs along +x until `until` holds or the frames run out; presses jump when `pressAt` says so. */
-function runAlong(m: Mover, sc: ReturnType<typeof scene>, frames: number, inp: (m: Mover, i: number) => MoveInput, until?: (m: Mover) => boolean) {
+function runAlong(m: Mover, sc: Scene, frames: number, inp: (m: Mover, i: number) => MoveInput, until?: (m: Mover) => boolean) {
   const evs: MoveEvents[] = [];
   for (let i = 0; i < frames; i++) {
-    evs.push(stepMover(m, inp(m, i), 1 / 60, sc.ground, sc.blocked));
+    evs.push(stepMover(m, inp(m, i), 1 / 60, sc.ground, sc.blocked, sc.motion));
     if (until?.(m)) break;
   }
   return evs;
@@ -31,7 +62,7 @@ describe('solids as ground and walls', () => {
   const sc = scene((b) => b.add(0, 0, 1, 1, 1.0).add(5, 0, 1, 1, 0.3).add(10, 0, 1, 1, 9, 2.2));
   it('a box top is ground once you are up there, a wall from below', () => {
     expect(sc.ground(0, 0, 0)).toBe(0);
-    expect(sc.ground(0, 0, 1)).toBe(1);
+    expect(sc.ground(0, 0, 1)).toBeCloseTo(1, 5);
     expect(sc.blocked(0, 0, -2, 0, 0)).toBe(true);
     expect(sc.blocked(0, 0, 0, 0, 1)).toBe(false);
   });
@@ -45,7 +76,7 @@ describe('solids as ground and walls', () => {
   it('senses height, depth and landing of an obstacle ahead', () => {
     const ob = senseAhead(sc.ground, sc.blocked, -2.5, 0, 0, 1, 0, 1.5)!;
     expect(ob).not.toBeNull();
-    expect(ob.height).toBeCloseTo(1, 6);
+    expect(ob.height).toBeCloseTo(1, P);
     expect(ob.depth).toBeGreaterThan(1.7);
     expect(ob.depth).toBeLessThan(2.1);
     expect(ob.roomOnTop).toBe(true);
@@ -86,7 +117,7 @@ describe('vaulting', () => {
     for (let i = 0; i < 600 && m.motion.x < 3; i++) {
       const press = !pressed && m.motion.x > -1.6;
       if (press) pressed = true;
-      stepMover(m, input({ dirX: 1, sprint: true, jumpPressed: press }), 1 / 60, sc.ground, sc.blocked);
+      stepMover(m, input({ dirX: 1, sprint: true, jumpPressed: press }), 1 / 60, sc.ground, sc.blocked, sc.motion);
       if (Math.abs(m.motion.x) < 0.3 + BODY.radius * 0.5) expect(m.motion.y).toBeGreaterThan(1.0);
     }
   });
@@ -113,7 +144,7 @@ describe('climbing', () => {
       return input({ dirX: 1, walk: true, jumpPressed: press });
     }, (mm) => mm.state === 'walk' && mm.motion.y > 1);
     expect(actions(evs)).toContain('mantle');
-    expect(m.motion.y).toBeCloseTo(1.1, 6);
+    expect(m.motion.y).toBeCloseTo(1.1, P);
     expect(m.motion.x).toBeGreaterThan(0.5);
   });
   it('a 2 m wall: Space pulls you up on top', () => {
@@ -121,7 +152,7 @@ describe('climbing', () => {
     const m = createMover(-3, 0, 0);
     const evs = runAlong(m, sc, 400, (mm, i) => input({ dirX: 1, jumpPressed: mm.motion.x > -0.6 && i % 10 === 0 }), (mm) => mm.motion.grounded && mm.motion.y > 1.9);
     expect(actions(evs)).toContain('climb');
-    expect(m.motion.y).toBeCloseTo(2.0, 6);
+    expect(m.motion.y).toBeCloseTo(2.0, P);
   });
   it('a 3 m wall: run up it, hang from the ledge, Space climbs up', () => {
     const sc = scene((b) => b.add(3, 0, 2.5, 3, 3.0));
@@ -134,13 +165,13 @@ describe('climbing', () => {
     }, (mm) => mm.state === 'hang');
     expect(actions(evs)).toContain('wallClimb');
     expect(m.state).toBe('hang');
-    expect(m.motion.y).toBeCloseTo(3 - PK.hang, 6);
+    expect(m.motion.y).toBeCloseTo(3 - PK.hang, P);
     // hold still a moment, then Space
     runAlong(m, sc, 10, () => input());
     expect(m.state).toBe('hang');
     const up = runAlong(m, sc, 120, (_, i) => input({ jumpPressed: i === 0 }), (mm) => mm.motion.grounded);
     expect(actions(up)).toContain('climbUp');
-    expect(m.motion.y).toBeCloseTo(3, 6);
+    expect(m.motion.y).toBeCloseTo(3, P);
   });
   it('jumping at a ledge in reach catches it; C lets go', () => {
     const sc = scene((b) => b.add(3, 0, 2.5, 3, 2.3));
@@ -156,7 +187,7 @@ describe('climbing', () => {
     expect(h.state).toBe('hang');
     const drop = runAlong(h, sc2, 120, (_, i) => input({ crouch: i < 3 }), (mm) => mm.motion.grounded);
     expect(actions(drop)).toContain('drop');
-    expect(h.motion.y).toBe(0);
+    expect(h.motion.y).toBeCloseTo(0, P);
   });
   it('shimmies along a ledge and stops where it ends', () => {
     const sc = scene((b) => b.add(3, 0, 2.5, 2, 2.9));
@@ -220,4 +251,5 @@ describe('sliding', () => {
     expect(m.state).toBe('crouch');
     expect(speedOf(m)).toBeLessThan(PK.slideEnd + 0.5);
   });
+});
 });
