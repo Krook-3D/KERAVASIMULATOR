@@ -6,7 +6,7 @@ import type { WorldXZ } from '../../game/world/projection';
 import { ARRIVE_EPSILON } from '../../game/world/movement';
 import { sampleGround, type BlockedFn } from '../../game/movement/groundMotion';
 import { solidBlocked, solidGround, type SolidSource } from '../../game/parkour/solids';
-import { createMover, PARKOUR, placeMover, speedOf, stepMover, type MoveInput, type Mover } from '../../game/movement/movementController';
+import { createMover, placeMover, speedOf, stepMover, type MoveInput, type Mover } from '../../game/movement/movementController';
 import { gaitFor, landingDip } from '../../game/movement/gait';
 import { ankleFrom, footPlacement, LEG } from '../../game/movement/footPlacement';
 import { sfx } from '../../audio';

@@ -102,7 +102,7 @@ Vaihe 4 korvaa pelaajahahmon vanhat sini-käyrälle rakennetut animaatiot uudell
   - Holvatessa käsi on esteen päällä (virhe alle 12 cm).
   - Roikkuessa kädet ovat reunalla.
   - Juostessa jokaisesta askeleesta tulee askelääni.
-- `npx tsc --noEmit`: ei virheitä (strict).
+- `npx tsc -b` (sama tyyppitarkistus kuin `npm run build`): ei virheitä (strict).
 - Selaimessa oikealla Keravan kartalla parkour-pihalla (Playwright, swiftshader):
   - hölkkä ja sprintti
   - holvaus kolmen esteen rivissä
