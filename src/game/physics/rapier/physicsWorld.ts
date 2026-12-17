@@ -39,6 +39,8 @@ export class PhysicsWorld {
   constructor(readonly R: Rapier, gravity = -16) {
     this.world = new R.World({ x: 0, y: gravity, z: 0 });
     this.world.timestep = 1 / PHYSICS_HZ;
+    // the ragdoll's chains of joints hold their limits better with more solver iterations (default 4); a static town costs nothing extra
+    this.world.numSolverIterations = 16;
     this.events = new R.EventQueue(true);
   }
 

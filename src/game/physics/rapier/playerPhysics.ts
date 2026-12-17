@@ -62,7 +62,11 @@ export class PlayerPhysics {
   private avgMs = 0;
   readonly buildMs: number;
 
+  /** Lowest walking surface (the ragdoll's safety net). */
+  readonly floor: (x: number, z: number) => number;
+
   constructor(R: Rapier, private input: PlayerPhysicsInput) {
+    this.floor = input.floor;
     const t0 = now();
     this.pw = new PhysicsWorld(R);
     this.statics = new StaticStreamer(this.pw, staticItems(input));

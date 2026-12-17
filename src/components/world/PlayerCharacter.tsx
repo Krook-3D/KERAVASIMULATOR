@@ -271,7 +271,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     phys?.beginFrame(m.motion.x, m.motion.z);
     const ev = stepMover(m, input, dt, ground, blocked, phys ? phys.cp.stepper : stepMotion);
     // knocked down: the ragdoll takes the body from the pose it had, and moves the root until it gets up
-    if (ev.action === 'knockdown') tumble.current.start(m, animator.current.pose, outfit.height ?? 1);
+    if (ev.action === 'knockdown') tumble.current.start(m, animator.current.pose, outfit.height ?? 1, phys ? { pw: phys.pw, floor: phys.floor, external: true } : undefined);
     tumble.current.step(m, dt, ground, blocked);
     phys?.endFrame(dt);
     onMoveRef.current?.(ev, m, dt);

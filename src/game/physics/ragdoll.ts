@@ -245,7 +245,7 @@ function frameQuat(out: THREE.Quaternion, left: THREE.Vector3, up: THREE.Vector3
  * facing `yaw` (the same convention as the rig: +z forward), so the skinned
  * mesh can show it.
  */
-export function ragdollPose(rd: Ragdoll, x: number, y: number, z: number, yaw: number, out: Pose) {
+export function ragdollPose(rd: Pick<Ragdoll, 'at' | 'scale'>, x: number, y: number, z: number, yaw: number, out: Pose) {
   const sc = rd.scale;
   const c = Math.cos(yaw), s = Math.sin(yaw);
   // world → body space
