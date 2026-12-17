@@ -17,6 +17,9 @@ import { BODY } from '../parkour/solids';
 export type MoveState = 'idle' | 'walk' | 'jog' | 'sprint' | 'crouch' | 'skid' | 'jump' | 'fall' | 'land' | 'roll' | 'slide' | 'vault' | 'mantle' | 'climb' | 'hang' | 'wallrun' | 'tumble' | 'getup';
 
 export const PARKOUR = {
+  /** Top speed (m/s) along a narrow top (a wall's coping, a barrier), and the width (m) under which a top counts as narrow. */
+  balanceSpeed: 3.2,
+  narrowWidth: 0.6,
   /** Target speeds on flat ground (m/s). */
   walk: 2.2,
   jog: 5.6,
@@ -146,6 +149,8 @@ export interface Mover {
   slideT: number;
   /** Knocked down: the velocity the body went down with (m/s), and why. */
   knock: { vx: number; vy: number; vz: number; cause: 'landing' | 'wall' | 'hit' } | null;
+  /** 0–1: how much the feet are on a narrow top (balancing), eased in and out. */
+  narrow: number;
 }
 
 export function createMover(x: number, y: number, z: number, yaw = 0): Mover {
@@ -153,7 +158,7 @@ export function createMover(x: number, y: number, z: number, yaw = 0): Mover {
     motion: createMotion(x, y, z), vx: 0, vz: 0, yaw, state: 'idle', stateTime: 0,
     sinceGround: 0, sinceJumpPress: 99, sinceRollPress: 99, jumpHolding: false,
     recover: 0, recoverSpeed: 1, rollDir: [0, 1], rollSpeed: 0, rollCool: 0, sprintTakeoff: false,
-    trav: null, ledge: null, wall: null, wallJumps: 0, wallRuns: 0, wallCool: 0, grabCool: 0, prevCrouch: false, slideT: 0, knock: null,
+    trav: null, ledge: null, wall: null, wallJumps: 0, wallRuns: 0, wallCool: 0, grabCool: 0, prevCrouch: false, slideT: 0, knock: null, narrow: 0,
   };
 }
 
@@ -668,7 +673,23 @@ function targetSpeed(m: Mover, input: MoveInput): number {
   return v;
 }
 
+/**
+ * Is the body standing on a narrow top: the ground drops away on both sides
+ * across the heading (a wall's coping, a barrier, a beam)? Read from the
+ * ground query alone, so any narrow solid counts.
+ */
+export function onNarrowTop(ground: GroundFn, x: number, y: number, z: number, hx: number, hz: number): boolean {
+  const off = PARKOUR.narrowWidth / 2;
+  const px = -hz, pz = hx;
+  const drop = (k: number) => ground(x + px * off * k, z + pz * off * k, y) < y - 0.3;
+  // the feet must be on something the ground query knows about (not a surface only the physics sees)
+  return ground(x, z, y) > y - 0.1 && drop(1) && drop(-1);
+}
+
 function groundVelocity(m: Mover, input: MoveInput, dt: number, ground: GroundFn) {
+  const [hx, hz] = headingOf(m, input);
+  const narrow = onNarrowTop(ground, m.motion.x, m.motion.y, m.motion.z, hx, hz) ? 1 : 0;
+  m.narrow += (narrow - m.narrow) * Math.min(1, dt * 6);
   const sp = speedOf(m);
   const wants = input.dirX !== 0 || input.dirZ !== 0;
   if (!wants) {
@@ -679,11 +700,13 @@ function groundVelocity(m: Mover, input: MoveInput, dt: number, ground: GroundFn
     return;
   }
   const slope = slopeSpeedFactor(sampleGround(ground, m.motion.x, m.motion.z, m.motion.y), input.dirX, input.dirZ);
-  const target = targetSpeed(m, input) * slope;
+  let target = targetSpeed(m, input) * slope;
+  // along a narrow top: careful steps, no sprinting and no skidding turns
+  if (narrow) target = Math.min(target, PARKOUR.balanceSpeed);
   const off = sp > 0.3 ? angleBetween(m.vx, m.vz, input.dirX, input.dirZ) : 0;
 
   // a hard reversal at speed: plant the feet and skid first
-  if (m.state === 'skid' || (off > PARKOUR.skidAngle && sp > PARKOUR.skidSpeed)) {
+  if (!narrow && (m.state === 'skid' || (off > PARKOUR.skidAngle && sp > PARKOUR.skidSpeed))) {
     setState(m, 'skid');
     const ns = Math.max(0, sp - PARKOUR.brake * dt);
     const k = sp > 0 ? ns / sp : 0;
