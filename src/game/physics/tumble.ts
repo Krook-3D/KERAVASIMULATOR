@@ -2,6 +2,7 @@ import type { BlockedFn, GroundFn } from '../movement/groundMotion';
 import { endTumble, type Mover } from '../movement/movementController';
 import { copyPose, restPose, type Pose } from '../animation/pose';
 import { Ragdoll, ragdollPose } from './ragdoll';
+import { freeSpot } from '../parkour/sense';
 
 /**
  * Runs the ragdoll while the movement controller says the body is down
@@ -67,8 +68,12 @@ export class Tumble {
       this.faceDown = l.faceDown;
       // stand up facing where the head lay (face down) or where the feet lay (on the back)
       const yaw = l.faceDown ? Math.atan2(l.head[0], l.head[1]) : Math.atan2(-l.head[0], -l.head[1]);
-      ragdollPose(rd, hx, gy, hz, yaw, this.from);
-      endTumble(m, hx, gy, hz, yaw);
+      // get up clear of whatever the body came to rest against (a trunk, a post)
+      const free = blocked ? freeSpot(blocked, hx, hz, gy) : null;
+      const [ux, uz] = free ?? [hx, hz];
+      const uy = free ? ground(ux, uz, gy + 0.6) : gy;
+      ragdollPose(rd, ux, uy, uz, yaw, this.from);
+      endTumble(m, ux, uy, uz, yaw);
       this.rd = null;
     }
     return true;

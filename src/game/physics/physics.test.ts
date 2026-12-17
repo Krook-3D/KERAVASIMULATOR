@@ -81,7 +81,8 @@ describe('knocked down and getting up', () => {
   const drive = (m: Mover, frames: number, inp: (i: number) => MoveInput, ground = flat, blocked = noWalls) => {
     const a = new Animator(), tb = new Tumble();
     const seen = new Set<string>();
-    let maxJump = 0;
+    let maxJump = 0, maxPop = 0;
+    let lastD: number[] | null = null;
     const fk = new RigFK();
     let before: number[][] | null = null;
     for (let i = 0; i < frames; i++) {
@@ -93,11 +94,18 @@ describe('knocked down and getting up', () => {
       fk.apply(a.pose);
       const c = Math.cos(m.yaw), s = Math.sin(m.yaw), mo = m.motion;
       const now = JOINTS.map((j) => { const [x, y, z] = fk.at(j); return [mo.x + x * c + z * s, mo.y + y, mo.z - x * s + z * c]; });
-      if (before && m.state === 'getup') now.forEach((p, k) => (maxJump = Math.max(maxJump, len(p, before![k]!))));
+      if (before && m.state === 'getup')
+        now.forEach((p, k) => {
+          const d = len(p, before![k]!);
+          maxJump = Math.max(maxJump, d);
+          // a pop: one frame moving much more than the frame before (a sweep speeds up smoothly)
+          if (lastD) maxPop = Math.max(maxPop, d - lastD[k]!);
+        });
+      lastD = before && m.state === 'getup' ? now.map((p, k) => len(p, before![k]!)) : null;
       before = now;
       seen.add(m.state);
     }
-    return { seen, maxJump };
+    return { seen, maxJump, maxPop };
   };
 
   it('a very high drop puts the body down, and it gets up and runs on', () => {
@@ -111,7 +119,9 @@ describe('knocked down and getting up', () => {
     expect(['walk', 'jog', 'sprint']).toContain(m.state);
     expect(speedOf(m)).toBeGreaterThan(2);
     // getting up (from the ragdoll's last frame on) never snaps: no joint moves more than 10 cm in a frame
-    expect(r.maxJump).toBeLessThan(0.1);
+    // no joint pops (jumps against the frame before); a limb may sweep fast, under 10 m/s
+    expect(r.maxPop).toBeLessThan(0.03);
+    expect(r.maxJump).toBeLessThan(0.16);
   });
 
   it('sprinting flat out into a wall knocks you back; jogging into it does not', () => {
@@ -126,7 +136,9 @@ describe('knocked down and getting up', () => {
     // thrown back from the wall, not into it, and up again
     expect(fast.motion.x).toBeLessThan(9.5 - 0.29);
     expect(fast.state).toBe('idle');
-    expect(r.maxJump).toBeLessThan(0.1);
+    // no joint pops (jumps against the frame before); a limb may sweep fast, under 10 m/s
+    expect(r.maxPop).toBeLessThan(0.03);
+    expect(r.maxJump).toBeLessThan(0.16);
     const slow = createMover(-2, 0, 0, Math.PI / 2);
     const s = drive(slow, 60 * 3, () => input({ dirX: 1 }), ground, blocked);
     expect(s.seen.has('tumble')).toBe(false);
@@ -167,5 +179,34 @@ describe('paused frames', () => {
       for (const j of JOINTS) for (const v of a.pose.rot[j]) expect(Number.isFinite(v)).toBe(true);
       expect(Number.isFinite(a.pose.hipsY)).toBe(true);
     }
+  });
+});
+
+describe('never stuck inside something', () => {
+  it('a body left inside a post on the ground steps out and runs on', () => {
+    const b = new BoxSet().add(0, 0, 0.15, 0.15, 6);
+    const ground = solidGround(() => 0, [b]), blocked = solidBlocked([b]);
+    // the hips came to rest against the post: the root is within body radius of it
+    const m = createMover(0.2, 0, 0.05);
+    for (let i = 0; i < 60; i++) stepMover(m, input({ dirX: 1, sprint: true }), 1 / 60, ground, blocked);
+    expect(m.motion.x).toBeGreaterThan(2);
+  });
+
+  it('getting up after a tumble starts clear of what the body lies against', () => {
+    const b = new BoxSet().add(0.6, 0, 0.15, 0.15, 6);
+    const ground = solidGround(() => 0, [b]), blocked = solidBlocked([b]);
+    const m = createMover(0.2, 0, 0, Math.PI / 2);
+    stepMover(m, input(), 1 / 60, ground, blocked);
+    m.knock = { vx: 2, vy: 0, vz: 0, cause: 'hit' };
+    m.state = 'tumble';
+    m.stateTime = 0;
+    const tb = new Tumble();
+    tb.start(m, restPose());
+    for (let i = 0; i < 60 * 4 && m.state === 'tumble'; i++) {
+      stepMover(m, input(), 1 / 60, ground, blocked);
+      tb.step(m, 1 / 60, ground, blocked);
+    }
+    expect(m.state).toBe('getup');
+    expect(blocked(m.motion.x, m.motion.z, m.motion.x, m.motion.z, m.motion.y, 1)).toBe(false);
   });
 });
