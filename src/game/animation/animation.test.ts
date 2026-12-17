@@ -84,9 +84,9 @@ describe('animator', () => {
     const before = restPose();
     for (let i = 0; i < frames; i++) {
       stepMover(m, inp(i), 1 / 60, ground, blocked);
-      for (const j of JOINTS) for (let c = 0; c < 3; c++) before.rot[j][c] = a.pose.rot[j][c];
+      for (const j of JOINTS) for (const c of [0, 1, 2] as const) before.rot[j][c] = a.pose.rot[j][c];
       a.update(m, 1 / 60, i / 60);
-      for (const j of JOINTS) for (let c = 0; c < 3; c++) maxJump = Math.max(maxJump, Math.abs(a.pose.rot[j][c] - before.rot[j][c]));
+      for (const j of JOINTS) for (const c of [0, 1, 2] as const) maxJump = Math.max(maxJump, Math.abs(a.pose.rot[j][c] - before.rot[j][c]));
     }
     return maxJump;
   };
