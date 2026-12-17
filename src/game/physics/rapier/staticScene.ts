@@ -79,9 +79,9 @@ export function staticItems(input: StaticSceneInput): StaticItem[] {
         const base = Number.isFinite(sh.base) ? sh.base : input.floor(sh.x, sh.z) - 1;
         const top = Number.isFinite(sh.top) ? sh.top : input.high(sh.x, sh.z) + TALL;
         if (!(top > base)) return [];
-        if (sh.kind === 'circle') return [pw.addCylinder(sh.x, sh.z, sh.r, base, top, { kind: 'prop', material: 'metal' })];
+        if (sh.kind === 'circle') return [pw.addCylinder(sh.x, sh.z, sh.r, base, top, { kind: 'prop', material: sh.material ?? 'metal' })];
         const hh = (top - base) / 2;
-        return [pw.addBox(sh.x, base + hh, sh.z, sh.hw, hh, sh.hd, Math.atan2(sh.sin, sh.cos), { kind: 'prop', material: 'concrete' })];
+        return [pw.addBox(sh.x, base + hh, sh.z, sh.hw, hh, sh.hd, Math.atan2(sh.sin, sh.cos), { kind: 'prop', material: sh.material ?? 'concrete' })];
       },
     });
   }

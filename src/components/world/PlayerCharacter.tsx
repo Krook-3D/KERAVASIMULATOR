@@ -95,6 +95,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const animator = useRef(new Animator());
   /** The ragdoll while knocked down (game/physics). */
   const tumble = useRef(new Tumble());
+  /** Debug autopilot: last frame's jump, so a held auto jump presses once. */
+  const autoJumpWas = useRef(false);
   const lastStep = useRef(0);
   const wallStep = useRef(0);
   const arrivedFor = useRef<WorldXZ | null>(null);
@@ -227,14 +229,16 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
 
     // what the player wants this frame
     // ?debug=1 test autopilot: window.__keravaAuto = { dirX, dirZ, sprint } runs in a world direction
-    const auto = (window as unknown as { __keravaAuto?: { dirX: number; dirZ: number; sprint?: boolean; crouch?: boolean } | null }).__keravaAuto;
+    const auto = (window as unknown as { __keravaAuto?: { dirX: number; dirZ: number; sprint?: boolean; crouch?: boolean; jump?: boolean } | null }).__keravaAuto;
+    const autoJump = !!auto?.jump && !autoJumpWas.current;
+    autoJumpWas.current = !!auto?.jump;
     const [kx, kz] = auto ? [auto.dirX, auto.dirZ] : steer ? moveDir(controlRef!.current) : [0, 0];
     const mods = auto
-      ? { sprint: !!auto.sprint, crouch: !!auto.crouch, jump: false, freestyle: false }
+      ? { sprint: !!auto.sprint, crouch: !!auto.crouch, jump: !!auto.jump, freestyle: false }
       : steer ? heldMods(controlRef!.current) : { sprint: false, crouch: false, jump: false, freestyle: false };
     const input: MoveInput = {
       dirX: kx, dirZ: kz, sprint: mods.sprint, crouch: mods.crouch, jumpHeld: mods.jump,
-      jumpPressed: steer && keys.jump, rollPressed: steer && keys.roll, freestyle: mods.freestyle,
+      jumpPressed: (steer && keys.jump) || autoJump, rollPressed: steer && keys.roll, freestyle: mods.freestyle,
     };
     let toTarget = false;
     if (kx || kz) {

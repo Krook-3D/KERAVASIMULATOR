@@ -22,6 +22,8 @@ export interface Obstacle {
 }
 
 const STEP = 0.08;
+/** How far before the sensed face a thin solid may start (the face is found in STEP increments). */
+const THIN_BACK = STEP + 0.04;
 /** Highest top the probe looks for (m above the feet). */
 const MAX_PROBE = 4;
 
@@ -74,9 +76,23 @@ export function senseAhead(ground: GroundFn, blocked: BlockedFn, x: number, y: n
   }
   if (face < 0) return null;
   // the body touches at `face` (its radius ahead of the centre): the solid starts about there
-  const front = face + BODY.radius;
-  const fx = x + dx * (front + 0.12), fz = z + dz * (front + 0.12);
-  const top = topAt(ground, fx, fz, y);
+  let front = face + BODY.radius;
+  let top = topAt(ground, x + dx * (front + 0.12), z + dz * (front + 0.12), y);
+  if (!Number.isFinite(top)) {
+    // nothing with a top at the probe: either a tall wall or a thin solid (a handrail, a bar) the
+    // probe went past; look across the contact band for a top (a tall wall has none there either)
+    for (let d = front - THIN_BACK; d <= front + 0.3 + 1e-9; d += 0.03) {
+      const px = x + dx * d, pz = z + dz * d;
+      // one cheap look for any top in reach before the step-by-step search
+      if (!(ground(px, pz, y + MAX_PROBE) > y + STEP_TOL)) continue;
+      const t = topAt(ground, px, pz, y);
+      if (Number.isFinite(t)) {
+        top = t;
+        front = d - 0.12;
+        break;
+      }
+    }
+  }
   if (!Number.isFinite(top)) return { face, height: Infinity, top: Infinity, depth: 0, roomOnTop: false, landing: null };
   const height = top - y;
   // walk along the top until it ends
