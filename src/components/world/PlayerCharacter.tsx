@@ -17,6 +17,7 @@ import { Humanoid, type HumanBones, type Outfit } from './humanoid/Humanoid';
 import { RealisticHumanoid, useRunnerModel } from './humanoid/RealisticHumanoid';
 import { poseFlail, poseLocomotion, resetPose } from './humanoid/animate';
 import { Animator } from '../../game/animation/animator';
+import { SecondaryMotion } from '../../game/animation/secondaryMotion';
 import { applyPose } from '../../game/animation/pose';
 import { Tumble } from '../../game/physics/tumble';
 import { defaultAppearance, type Appearance } from '../../game/player/appearance';
@@ -96,6 +97,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const run = useRef(0);
   /** Body pose from the movement state (game/animation). */
   const animator = useRef(new Animator());
+  /** Springy physical responses on top of the animation (game/animation/secondaryMotion). */
+  const secondary = useRef(new SecondaryMotion());
   /** The ragdoll while knocked down (game/physics). */
   const tumble = useRef(new Tumble());
   /** Debug autopilot: last frame's jump, so a held auto jump presses once. */
@@ -152,7 +155,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       if (!m) return null;
       const { x, y, z, vy, grounded } = m.motion;
       const trav = m.trav ? { kind: m.trav.kind, k: m.trav.t / m.trav.dur } : null;
-      return { state: m.state, speed: speedOf(m), x, y, z, vy, grounded, recover: m.recover, yaw: m.yaw, trav, stateTime: m.stateTime };
+      return { state: m.state, speed: speedOf(m), x, y, z, vy, grounded, recover: m.recover, yaw: m.yaw, trav, stateTime: m.stateTime, narrow: m.narrow };
     };
     // lift the player up into the air (m) to try falls: window.__keravaLift(8)
     win.__keravaLift = (h: number) => {
@@ -322,6 +325,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     // ---- animation ----
     const sp = speedOf(m);
     accel.current = THREE.MathUtils.lerp(accel.current, (sp - lastSpeed.current) / Math.max(1e-3, dt), Math.min(1, dt * 8));
+    const bump = ev.blocked && lastSpeed.current > 3 ? lastSpeed.current - sp : 0;
     lastSpeed.current = sp;
     const rolling = m.state === 'roll';
     const tr = m.trav;
@@ -411,6 +415,21 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       const want = (m.state === 'crouch' ? gait.lean : 0) + THREE.MathUtils.clamp(accel.current * 0.012, -0.15, 0.12) + give * 0.8;
       lean.current = THREE.MathUtils.lerp(lean.current, plant ? want : 0, Math.min(1, dt * 8));
       bn.spine.rotation.x += THREE.MathUtils.clamp(slope, -0.5, 0.5) * 0.35 * run.current + lean.current;
+    }
+    // the body's mass on top: leaning into turns, folding into landings, jolted by bumps, arms out on a narrow top
+    if (bn) {
+      const o = secondary.current.update(dt, {
+        vx: m.vx, vz: m.vz, yaw: g.rotation.y, grounded: mo.grounded, landed: ev.landing === 'roll' ? 0 : ev.landed, bump, narrow: m.narrow, posed: posed || rolling || !!activity?.pose,
+      });
+      bn.spine.rotation.x += o.torsoPitch * 0.4;
+      bn.chest.rotation.x += o.torsoPitch * 0.6;
+      bn.chest.rotation.z -= o.torsoRoll;
+      bn.head.rotation.x += o.headPitch;
+      bn.head.rotation.z -= o.headRoll;
+      bn.upperArmL.rotation.z += o.armOut;
+      bn.upperArmR.rotation.z -= o.armOut;
+      bn.forearmL.rotation.x -= o.elbow;
+      bn.forearmR.rotation.x -= o.elbow;
     }
   });
 
