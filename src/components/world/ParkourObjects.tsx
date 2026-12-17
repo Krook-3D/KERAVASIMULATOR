@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { partBatches, type ObjMaterial, type WorldPart } from '../../game/parkour/objects';
 import { hash2 } from '../../game/world/random';
+import { parkourMaterial } from './parkourMaterials';
 
 /** Looks per material: base colour, a few tints chosen per piece, roughness, metalness. */
 const LOOK: Record<ObjMaterial, { tints: string[]; rough: number; metal: number }> = {
@@ -20,7 +21,7 @@ const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
 function Batch({ parts, shape, mat }: { parts: WorldPart[]; shape: 'box' | 'cyl'; mat: ObjMaterial }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const look = LOOK[mat];
-  const material = useMemo(() => new THREE.MeshStandardMaterial({ roughness: look.rough, metalness: look.metal }), [look]);
+  const material = useMemo(() => parkourMaterial(mat, shape, look), [mat, shape, look]);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
