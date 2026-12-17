@@ -43,74 +43,14 @@ export interface Outfit {
 
 
 
-export const BONE_NAMES = [
-  'root',
-  'hips',
-  'spine',
-  'chest',
-  'neck',
-  'head',
-  'upperArmL',
-  'forearmL',
-  'handL',
-  'upperArmR',
-  'forearmR',
-  'handR',
-  'thighL',
-  'shinL',
-  'footL',
-  'thighR',
-  'shinR',
-  'footR',
-] as const;
-export type BoneName = (typeof BONE_NAMES)[number];
+import { BONE_NAMES, BONE_PARENT as PARENT, REST_JOINTS as J, type BoneName } from '../../../game/animation/rig';
+export { BONE_NAMES, type BoneName };
 export type HumanBones = Record<BoneName, THREE.Bone>;
 
 const B = Object.fromEntries(BONE_NAMES.map((n, i) => [n, i])) as Record<BoneName, number>;
 
-/** Rest (bind) positions of the joints in model space. */
-const J = {
-  root: [0, 0, 0],
-  hips: [0, 0.95, 0],
-  spine: [0, 1.07, -0.005],
-  chest: [0, 1.25, -0.005],
-  neck: [0, 1.48, -0.01],
-  head: [0, 1.585, 0],
-  upperArmL: [0.185, 1.415, -0.01],
-  forearmL: [0.215, 1.135, -0.02],
-  handL: [0.228, 0.885, 0.0],
-  upperArmR: [-0.185, 1.415, -0.01],
-  forearmR: [-0.215, 1.135, -0.02],
-  handR: [-0.228, 0.885, 0.0],
-  thighL: [0.092, 0.915, 0],
-  shinL: [0.1, 0.5, 0.005],
-  footL: [0.105, 0.085, -0.01],
-  thighR: [-0.092, 0.915, 0],
-  shinR: [-0.1, 0.5, 0.005],
-  footR: [-0.105, 0.085, -0.01],
-} satisfies Record<BoneName, [number, number, number]>;
 /** Joints of the body being built (J with the arms and legs moved out for a bigger body). */
 let JT: Record<BoneName, [number, number, number]> = J;
-
-const PARENT: Partial<Record<BoneName, BoneName>> = {
-  hips: 'root',
-  spine: 'hips',
-  chest: 'spine',
-  neck: 'chest',
-  head: 'neck',
-  upperArmL: 'chest',
-  forearmL: 'upperArmL',
-  handL: 'forearmL',
-  upperArmR: 'chest',
-  forearmR: 'upperArmR',
-  handR: 'forearmR',
-  thighL: 'hips',
-  shinL: 'thighL',
-  footL: 'shinL',
-  thighR: 'hips',
-  shinR: 'thighR',
-  footR: 'shinR',
-};
 
 type Weights = [number, number][]; // [boneIndex, weight]
 type WeightFn = (p: THREE.Vector3) => Weights;
