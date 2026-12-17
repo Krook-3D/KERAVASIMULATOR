@@ -1,0 +1,15 @@
+kerava-runner.glb — Kerava Parkour player character
+
+Built by tools/character (see tools/character/README.md) from MakeHuman data:
+base mesh, macro targets, skeleton and skin weights, clothes (male_casualsuit02,
+re-dyed, logo removed), shoes02, hair short02, high-poly eyes, eyebrow001,
+eyelashes01 and the young caucasian male skin texture.
+
+These MakeHuman assets were explicitly released under CC0 1.0 Universal
+(public domain dedication) in September 2020 by Data Collection AB,
+Joel Palmius and Jonas Hauquier (http://www.makehumancommunity.org).
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+The packaged copies were taken from the npm package ara3d-data@1.3.1 (CC0-1.0);
+the shape targets from github.com/makehumancommunity/makehuman.
+No motion capture data is included.

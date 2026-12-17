@@ -14,6 +14,7 @@ import { ankleFrom, footPlacement, LEG } from '../../game/movement/footPlacement
 import { sfx } from '../../audio';
 
 import { Humanoid, type HumanBones, type Outfit } from './humanoid/Humanoid';
+import { RealisticHumanoid, useRunnerModel } from './humanoid/RealisticHumanoid';
 import { poseFlail, poseLocomotion, resetPose } from './humanoid/animate';
 import { Animator } from '../../game/animation/animator';
 import { applyPose } from '../../game/animation/pose';
@@ -90,6 +91,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const root = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
+  /** The realistic body once it has loaded (the procedural one until then, or with ?procedural=1). */
+  const runner = useRunnerModel();
   const run = useRef(0);
   /** Body pose from the movement state (game/animation). */
   const animator = useRef(new Animator());
@@ -433,7 +436,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         disposeItemModel(m);
       }
     };
-  }, [heldL, heldR, outfit]);
+  }, [heldL, heldR, outfit, runner]);
 
   return (
     <group ref={root} visible={visible}>
@@ -443,7 +446,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       </mesh>
       <group ref={body} position-y={ROLL_PIVOT}>
         <group position-y={-ROLL_PIVOT}>
-          <Humanoid outfit={outfit} bonesRef={bones} />
+          {runner ? <RealisticHumanoid model={runner} bonesRef={bones} height={outfit.height ?? 1} /> : <Humanoid outfit={outfit} bonesRef={bones} />}
         </group>
       </group>
     </group>
