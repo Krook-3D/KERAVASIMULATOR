@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { playFootstep } from '../../audio/footsteps';
 import * as THREE from 'three';
 import type { WorldXZ } from '../../game/world/projection';
-import { ARRIVE_EPSILON, rollSpin } from '../../game/world/movement';
+import { ARRIVE_EPSILON } from '../../game/world/movement';
 import { sampleGround, type BlockedFn } from '../../game/movement/groundMotion';
 import { solidBlocked, solidGround, type SolidSource } from '../../game/parkour/solids';
 import { createMover, PARKOUR, placeMover, speedOf, stepMover, type MoveInput, type Mover } from '../../game/movement/movementController';
@@ -12,7 +12,9 @@ import { ankleFrom, footPlacement, LEG } from '../../game/movement/footPlacement
 import { sfx } from '../../audio';
 
 import { Humanoid, type HumanBones, type Outfit } from './humanoid/Humanoid';
-import { poseClimb, poseFlail, poseHang, poseJump, poseLocomotion, poseRoll, poseSlide, poseVault, resetPose } from './humanoid/animate';
+import { poseFlail, poseLocomotion, resetPose } from './humanoid/animate';
+import { Animator } from '../../game/animation/animator';
+import { applyPose } from '../../game/animation/pose';
 import { defaultAppearance, type Appearance } from '../../game/player/appearance';
 import { ITEMS } from '../../data/items';
 import { buildItemModel, disposeItemModel } from './items/itemModels';
@@ -74,8 +76,10 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
   const body = useRef<THREE.Group>(null);
   const bones = useRef<HumanBones | null>(null);
   const run = useRef(0);
-  const walkPhase = useRef(0);
+  /** Body pose from the movement state (game/animation). */
+  const animator = useRef(new Animator());
   const lastStep = useRef(0);
+  const wallStep = useRef(0);
   const arrivedFor = useRef<WorldXZ | null>(null);
   const steering = useRef(false);
   /** Keys pressed since the last frame (consumed by the next controller step). */
@@ -121,7 +125,8 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
       const m = mover.current;
       if (!m) return null;
       const { x, y, z, vy, grounded } = m.motion;
-      return { state: m.state, speed: speedOf(m), x, y, z, vy, grounded, recover: m.recover, yaw: m.yaw };
+      const trav = m.trav ? { kind: m.trav.kind, k: m.trav.t / m.trav.dur } : null;
+      return { state: m.state, speed: speedOf(m), x, y, z, vy, grounded, recover: m.recover, yaw: m.yaw, trav, stateTime: m.stateTime };
     };
     return () => void delete win.__keravaMove;
   }, []);
@@ -261,38 +266,30 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
     const airY = airborne ? Math.max(0, mo.y - ground(mo.x, mo.z, mo.y)) : 0;
     const gait = gaitFor(m.state, sp);
     run.current = THREE.MathUtils.lerp(run.current, gait.stride, Math.min(1, dt * 10));
-    walkPhase.current += dt * gait.cadence;
-    // a footstep every half stride (the legs swing on sin(phase))
-    const step = Math.floor(walkPhase.current / Math.PI);
-    if (step !== lastStep.current) {
-      lastStep.current = step;
-      if (sp > 0.5 && visible && !airborne && !rolling && !posed) playFootstep();
-      else if (wallrun && visible) sfx('wallStep', { gain: 0.6 });
+    // the body pose: gait cycle with planted feet, move poses with hands on the obstacles, blended (game/animation)
+    const anim = animator.current;
+    const pose = anim.update(m, dt, t, { airHeight: airY, scale: outfit.height ?? 1 });
+    if (anim.steps !== lastStep.current) {
+      lastStep.current = anim.steps;
+      if (visible) playFootstep();
+    }
+    if (wallrun && visible) {
+      const ws = Math.floor(anim.phase * 2);
+      if (ws !== wallStep.current) {
+        wallStep.current = ws;
+        sfx('wallStep', { gain: 0.6 });
+      }
     }
     const bn = bones.current;
-    const k = rolling ? Math.min(m.stateTime, PARKOUR.rollTime) / PARKOUR.rollTime : 0;
     if (body.current) {
-      body.current.rotation.x = rolling ? rollSpin(k) : sliding ? -0.25 : 0;
+      body.current.rotation.x = anim.turn.pitch;
       // running on a wall: feet on it, the body leaning out from it
-      body.current.rotation.z = wallrun && m.wall ? -m.wall.side * 0.5 : 0;
+      body.current.rotation.z = anim.turn.roll;
       body.current.position.y = ROLL_PIVOT;
     }
     if (bn) {
-      resetPose(bn);
-      poseLocomotion(bn, walkPhase.current, wallrun ? 1 : airborne || rolling || posed ? 0 : run.current, t);
-      if (rolling) poseRoll(bn, Math.min(1, Math.sin(Math.PI * k) * 2.2));
-      else if (hanging) poseHang(bn, t);
-      else if (sliding) poseSlide(bn, Math.min(1, m.stateTime / 0.12));
-      else if (tr) {
-        const kk = Math.min(1, tr.t / tr.dur);
-        if (tr.kind === 'vault' || tr.kind === 'kong') poseVault(bn, kk, tr.kind === 'kong');
-        else if (tr.kind === 'wallClimb') {
-          poseLocomotion(bn, walkPhase.current * 1.4, 1, t);
-          bn.upperArmL.rotation.x = bn.upperArmR.rotation.x = -2.2 * kk;
-        } else poseClimb(bn, kk, tr.kind === 'mantle' ? 0.5 : 1);
-      }
-      else if (airborne) poseJump(bn, Math.min(1, Math.max(airY, mo.vy > 0 ? 0.35 : airY) / 0.35));
-      else if (activity?.pose === 'fish') {
+      applyPose(bn, pose);
+      if (activity?.pose === 'fish') {
         // both hands on the rod, out in front
         bn.upperArmR.rotation.set(-0.75, 0.25, -0.05);
         bn.forearmR.rotation.x = -0.7;
@@ -343,7 +340,7 @@ export function PlayerCharacter({ color, appearance, shape, positionRef, target,
         bn[`foot${side}`].rotation.x = l.footX;
       });
       // lean into a climb, sit back a little going down; lean into a sprint and into speeding up, back when braking
-      const want = gait.lean + THREE.MathUtils.clamp(accel.current * 0.012, -0.15, 0.12) + give * 0.8;
+      const want = (m.state === 'crouch' ? gait.lean : 0) + THREE.MathUtils.clamp(accel.current * 0.012, -0.15, 0.12) + give * 0.8;
       lean.current = THREE.MathUtils.lerp(lean.current, plant ? want : 0, Math.min(1, dt * 8));
       bn.spine.rotation.x += THREE.MathUtils.clamp(slope, -0.5, 0.5) * 0.35 * run.current + lean.current;
     }

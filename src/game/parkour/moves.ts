@@ -73,7 +73,13 @@ export interface Traversal {
   thenHang?: Ledge;
   /** Vaults: the part of the path (progress 0–1) over the obstacle, where the feet stay up. */
   hold?: [number, number];
+  /** The obstacle's near top edge (where hands go) and its top height, for the animation. */
+  edge: [number, number];
+  top: number;
 }
+
+/** From a hanging body's centre to the wall's top edge (m): the grab spot is one probe step short of touching. */
+export const LEDGE_GAP = BODY.radius + 0.09;
 
 const smooth = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 
@@ -99,24 +105,25 @@ export function chooseGroundMove(ob: Obstacle | null, x: number, y: number, z: n
       const kA = Math.max(0.2, (front - 0.2) / dist), kB = Math.min(0.9, (front + ob.depth + 0.2) / dist);
       return {
         kind: kong ? 'kong' : 'vault', t: 0, dur, from: [x, y, z], to: [l.x, l.y, l.z], over: ob.top + (kong ? 0.3 : 0.15), dir, hold: [kA, Math.max(kA, kB)],
+        edge: [x + dx * front, z + dz * front], top: ob.top,
         exitSpeed: kong ? Math.min(speed * 1.03, 9) : Math.max(4, speed * 0.93),
       };
     }
     if (ob.roomOnTop) {
       const on = front + Math.min(0.45, ob.depth * 0.5);
-      return { kind: 'mantle', t: 0, dur: 0.32 + h * 0.22, from: [x, y, z], to: [x + dx * on, ob.top, z + dz * on], over: ob.top, dir, exitSpeed: Math.min(speed, 2.5) };
+      return { kind: 'mantle', t: 0, dur: 0.32 + h * 0.22, from: [x, y, z], to: [x + dx * on, ob.top, z + dz * on], over: ob.top, dir, exitSpeed: Math.min(speed, 2.5), edge: [x + dx * front, z + dz * front], top: ob.top };
     }
     return null;
   }
   if (h > PK.lowMax && h <= PK.climbMax && ob.roomOnTop) {
     const on = front + Math.min(0.45, ob.depth * 0.5);
     const dur = 0.55 + (h - PK.lowMax) * 0.3 + (speed < 3 ? 0.12 : 0);
-    return { kind: 'climb', t: 0, dur, from: [x, y, z], to: [x + dx * on, ob.top, z + dz * on], over: ob.top, dir, exitSpeed: 1.5 };
+    return { kind: 'climb', t: 0, dur, from: [x, y, z], to: [x + dx * on, ob.top, z + dz * on], over: ob.top, dir, exitSpeed: 1.5, edge: [x + dx * front, z + dz * front], top: ob.top };
   }
   if (h > PK.climbMax && h <= PK.wallClimbMax && speed >= PK.wallClimbSpeed && ob.roomOnTop) {
     const at = Math.max(0, ob.face - 0.09);
     const ledge: Ledge = { x: x + dx * at, z: z + dz * at, top: ob.top, dx, dz };
-    return { kind: 'wallClimb', t: 0, dur: 0.32 + (h - PK.climbMax) * 0.12, from: [x, y, z], to: [ledge.x, ob.top - PK.hang, ledge.z], over: ob.top - PK.hang, dir, exitSpeed: 0, thenHang: ledge };
+    return { kind: 'wallClimb', t: 0, dur: 0.32 + (h - PK.climbMax) * 0.12, from: [x, y, z], to: [ledge.x, ob.top - PK.hang, ledge.z], over: ob.top - PK.hang, dir, exitSpeed: 0, thenHang: ledge, edge: [x + dx * front, z + dz * front], top: ob.top };
   }
   return null;
 }
@@ -124,7 +131,8 @@ export function chooseGroundMove(ob: Obstacle | null, x: number, y: number, z: n
 /** Pulling up from a hang onto the top. */
 export function climbUpFrom(l: Ledge): Traversal {
   const on = BODY.radius + 0.12 + 0.4;
-  return { kind: 'climbUp', t: 0, dur: 0.62, from: [l.x, l.top - PK.hang, l.z], to: [l.x + l.dx * on, l.top, l.z + l.dz * on], over: l.top, dir: [l.dx, l.dz], exitSpeed: 1.2 };
+  const e = LEDGE_GAP;
+  return { kind: 'climbUp', t: 0, dur: 0.62, from: [l.x, l.top - PK.hang, l.z], to: [l.x + l.dx * on, l.top, l.z + l.dz * on], over: l.top, dir: [l.dx, l.dz], exitSpeed: 1.2, edge: [l.x + l.dx * e, l.z + l.dz * e], top: l.top };
 }
 
 /** Where the feet are at progress k (0–1) of a traversal. */
@@ -181,7 +189,8 @@ export function airMantle(ground: GroundFn, blocked: BlockedFn, x: number, y: nu
   if (ob.height < -0.1 || ob.height >= PK.grabMin) return null;
   const on = ob.face + BODY.radius + Math.min(0.45, ob.depth * 0.5);
   const h = Math.max(0.1, ob.height);
-  return { kind: 'mantle', t: 0, dur: 0.22 + h * 0.22, from: [x, y, z], to: [x + dir[0] * on, ob.top, z + dir[1] * on], over: ob.top, dir, exitSpeed: 2 };
+  const front = ob.face + BODY.radius;
+  return { kind: 'mantle', t: 0, dur: 0.22 + h * 0.22, from: [x, y, z], to: [x + dir[0] * on, ob.top, z + dir[1] * on], over: ob.top, dir, exitSpeed: 2, edge: [x + dir[0] * front, z + dir[1] * front], top: ob.top };
 }
 
 /** Still a ledge at (x, z) along the same wall (for shimmying)? Returns the ledge there or null. */
