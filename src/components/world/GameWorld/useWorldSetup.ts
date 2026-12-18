@@ -10,6 +10,7 @@ import { inWallGap, liftProfile, wallOffset } from '../../../game/world/crossing
 import { lngLatToWorld } from '../../../game/world/projection';
 import { placeStreetProps } from '../../../game/world/streetProps';
 import { PropCollider } from '../../../game/world/propCollider';
+import { clearUnderpasses, inUnderpass } from '../../../game/world/underpassClear';
 import { placeBlock, placeBlockAt, placePrisma } from '../../../game/world/prisma';
 import { findSavioStation, SAVIO_TRAVEL_ENABLED } from '../../../game/world/savio';
 import { SITES } from '../../../game/world/sites';
@@ -91,8 +92,13 @@ export function useWorldSetup(scene: SceneId) {
     buildings = alepa.buildings;
     return { world: { ...rawWorld, buildings }, gym: gym.site, pool: pool.site, alepa: alepa.site, barber: barber.site, police: police.site, motonet: motonet.site, krauta: krauta.site, fightgym: fightgym.site, savio };
   }, [rawWorld, layout, prisma]);
-  const world = placed?.world ?? null;
-  const terrain = useMemo(() => (world && layout ? createTerrain(world, layout) : null), [world, layout]);
+  const placedWorld = placed?.world ?? null;
+  const terrain = useMemo(() => (placedWorld && layout ? createTerrain(placedWorld, layout) : null), [placedWorld, layout]);
+  // underpass cuts win over the footprints that reach across them (platform roofs, sheds beside the tracks)
+  const world = useMemo(
+    () => (placedWorld && terrain ? { ...placedWorld, buildings: clearUnderpasses(placedWorld.buildings, terrain.crossings).buildings } : placedWorld),
+    [placedWorld, terrain],
+  );
   const collider = useMemo(() => {
     if (!world || !layout) return null;
     const extra = [...stationFootprints(layout), PRISON_FOOTPRINT].map((footprint) => ({ footprint, height: 8 }));
@@ -133,7 +139,8 @@ export function useWorldSetup(scene: SceneId) {
   const extraBlocked = useCallback(
     (p: WorldXZ, from?: WorldXZ, layered = false) => {
       if (scene !== 'world' || !layout) return false;
-      if (isTrackBlocked(layout, p)) return true;
+      // the station's track zone ends where an underpass dives beneath the rails
+      if (isTrackBlocked(layout, p) && !(terrain && inUnderpass(terrain.crossings, p))) return true;
       // layered callers (the player) check props and buildings with their heights themselves
       if (!layered && (!!propColRef.current?.isBlocked(p) || !!houseColRef.current?.isBlocked(p))) return true;
       if (water && waterBlocks(water, p, from)) return true;
@@ -143,7 +150,7 @@ export function useWorldSetup(scene: SceneId) {
       // (the player's motion checks steps itself on the layered ground, so it can pass under bridges)
       return !layered && groundHeight(p) - groundHeight(from) > MAX_CLIMB;
     },
-    [layout, scene, groundHeight, water],
+    [layout, scene, groundHeight, water, terrain],
   );
   /** Buyable plots on free land (the tori, the station and the prison area stay free). */
   const plots = useMemo((): Plot[] => {
